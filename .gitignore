@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+build/
+dist/
+# 本地数据、报告和密钥永远不进仓库（各项目原来的约定）
+.env
+.env.*
+!.env.example
+projects/*/data/
+projects/*/reports/
+projects/*/logs/
+projects/*/config.yaml
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db

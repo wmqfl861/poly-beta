@@ -1,0 +1,187 @@
+"""The ``poly`` entry point: choosing a project, its environment, the live guard."""
+
+from __future__ import annotations
+
+import io
+import sys
+from pathlib import Path
+
+import pytest
+
+from polybeta import cli, env, registry, safety
+from polybeta.registry import PROJECTS, ROOT, find
+
+
+class Recorder:
+    def __init__(self, status: int = 0) -> None:
+        self.calls: list[tuple[list[str], Path, dict[str, str]]] = []
+        self.status = status
+
+    def __call__(self, cmd, *, cwd, env):  # noqa: A002 - same keywords as subprocess.call
+        self.calls.append((list(cmd), Path(cwd), dict(env)))
+        return self.status
+
+
+def test_every_project_has_a_unique_key_and_aliases():
+    words: list[str] = []
+    for p in PROJECTS:
+        words.append(p.key)
+        words.extend(a.lower() for a in p.aliases)
+    assert len(words) == len(set(words))
+
+
+@pytest.mark.parametrize(
+    "word,key",
+    [
+        ("nba", "nba"),
+        ("NBA", "nba"),
+        ("epl", "england"),
+        ("英冠", "england"),
+        ("laliga", "spain"),
+        ("bundesliga", "germany"),
+        ("serie-a", "italy"),
+        ("ligue1", "france"),
+        ("法乙", "france"),
+    ],
+)
+def test_aliases_select_their_project(word, key):
+    project = find(word)
+    assert project is not None and project.key == key
+
+
+def test_unknown_word_lists_projects():
+    out = io.StringIO()
+    assert cli.main(["cricket"], out=out, runner=Recorder()) == 2
+    assert "不认识" in out.getvalue()
+
+
+def test_list_marks_present_projects():
+    out = io.StringIO()
+    assert cli.main([], out=out, runner=Recorder()) == 0
+    text = out.getvalue()
+    for p in PROJECTS:
+        assert f"| {p.key} |" in text
+
+
+def test_nba_command_runs_from_its_directory(monkeypatch):
+    monkeypatch.delenv("POLY_ALLOW_LIVE", raising=False)
+    rec = Recorder()
+    assert cli.main(["nba", "lines", "--all"], out=io.StringIO(), runner=rec) == 0
+    (cmd, cwd, child_env), = rec.calls
+    assert cmd == [sys.executable, "-m", "nbapoly", "lines", "--all"]
+    assert cwd == ROOT / "projects" / "nba"
+    assert child_env["PYTHONPATH"].startswith(str(ROOT / "projects" / "nba" / "src"))
+
+
+def test_shortcut_runs_the_scheduled_script():
+    nba = find("nba")
+    assert cli.project_command(nba, ["routine", "r", "b", "--daily"]) == [
+        "bash",
+        "scripts/routine_scan.sh",
+        "r",
+        "b",
+        "--daily",
+    ]
+
+
+def test_missing_project_says_where_its_code_comes_from(monkeypatch, tmp_path):
+    fake = registry.Project(
+        key="ghost",
+        name="测试",
+        leagues=("X",),
+        aliases=(),
+        entry=("-m", "ghost"),
+        marker="ghost/__init__.py",
+        source="某个 zip",
+    )
+    monkeypatch.setattr(registry, "PROJECTS_DIR", tmp_path)
+    out = io.StringIO()
+    rec = Recorder()
+    assert cli.run_project(fake, ["scan"], out=out, environ={}, runner=rec) == 3
+    assert not rec.calls
+    assert "某个 zip" in out.getvalue()
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [["scan", "--live"], ["scan", "--mode", "live"], ["scan", "--mode=LIVE"], ["--real"]],
+)
+def test_live_requests_are_refused_without_the_switch(argv):
+    out = io.StringIO()
+    rec = Recorder()
+    assert cli.run_project(find("nba"), argv, out=out, environ={}, runner=rec) == 4
+    assert not rec.calls
+    assert "POLY_ALLOW_LIVE" in out.getvalue()
+
+
+def test_project_specific_live_words():
+    assert safety.live_request(["live-check"], find("england").live_words) == "live-check"
+    assert safety.live_request(["scan", "--paper"], find("england").live_words) is None
+
+
+def test_switch_in_env_file_does_not_count(monkeypatch, tmp_path):
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    (tmp_path / ".env").write_text("POLY_ALLOW_LIVE=1\nPOLY_PRIVATE_KEY=abc\n", encoding="utf-8")
+    out = io.StringIO()
+    rec = Recorder()
+    assert cli.run_project(find("nba"), ["scan", "--live"], out=out, environ={}, runner=rec) == 4
+    assert cli.run_project(find("nba"), ["scan"], out=out, environ={}, runner=rec) == 0
+    (_, _, child_env), = rec.calls
+    assert "POLY_PRIVATE_KEY" not in child_env
+    assert "POLY_ALLOW_LIVE" not in child_env
+
+
+def test_unified_keys_reach_the_projects_own_names():
+    child = env.project_environment(
+        "nba", {}, {"POLY_GLM_API_KEY": "k1", "POLY_PRIVATE_KEY": "w"}, allow_live=False
+    )
+    assert child["NBAPOLY_GLM_API_KEY"] == "k1"
+    assert "POLY_PRIVATE_KEY" not in child
+
+
+def test_callers_environment_wins_over_env_file():
+    child = env.project_environment(
+        "nba",
+        {"NBAPOLY_GLM_API_KEY": "mine", "POLY_GLM_API_KEY": "shell"},
+        {"POLY_GLM_API_KEY": "file"},
+        allow_live=False,
+    )
+    assert child["NBAPOLY_GLM_API_KEY"] == "mine"
+    assert child["POLY_GLM_API_KEY"] == "shell"
+
+
+def test_env_file_parsing(tmp_path):
+    path = tmp_path / ".env"
+    path.write_text(
+        "# comment\n\nexport A=1\nB = \"two words\"\nC='x'\nnot a pair\nD=\n", encoding="utf-8"
+    )
+    assert env.read_env_file(path) == {"A": "1", "B": "two words", "C": "x", "D": ""}
+    assert env.read_env_file(tmp_path / "missing") == {}
+
+
+def test_env_example_lists_every_unified_key():
+    text = (ROOT / ".env.example").read_text(encoding="utf-8")
+    for name in (*env.ALIASES, *env.WALLET_NAMES):
+        assert f"\n{name}=" in text
+
+
+def test_test_command_runs_each_project_in_its_own_process(monkeypatch):
+    rec = Recorder()
+    out = io.StringIO()
+    assert cli.main(["test", "nba", "--", "-k", "fees"], out=out, runner=rec) == 0
+    (cmd, cwd, _), = rec.calls
+    assert cwd == ROOT / "projects" / "nba"
+    assert cmd[-3:] == ["tests", "-k", "fees"]
+    assert "| nba | 通过 |" in out.getvalue()
+
+
+def test_test_command_reports_failures():
+    out = io.StringIO()
+    assert cli.main(["test", "nba"], out=out, runner=Recorder(status=1)) == 1
+    assert "失败" in out.getvalue()
+
+
+def test_every_present_project_keeps_its_tests():
+    for p in PROJECTS:
+        if p.present:
+            assert (p.path / p.tests).is_dir(), p.key

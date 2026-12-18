@@ -1,0 +1,129 @@
+"""Copy a SQLite database to a backup path safely.
+
+    python scripts/backup_db.py data/nbapoly.sqlite /mnt/project-files/nba-poly-data/nbapoly.sqlite
+    python scripts/backup_db.py --allow-shrink SOURCE DESTINATION   # after checking by hand
+
+Takes a consistent copy with SQLite's own backup (safe while another process
+writes), checks it, and only then puts it in place of the old backup, so a
+failed copy never replaces a good one. The destination may be a slow network
+mount: the copy is read back a few seconds later to make sure it landed whole.
+
+The databases backed up here only grow, so an empty database made where one
+was lost must not replace its backup. A source that is missing or empty is
+refused (and is not created by trying), and so is a copy less than half the
+size of the backup it would replace: the old backup is kept, the script says
+``backup refused: ...`` and exits 3. ``--allow-shrink`` lets a smaller copy
+through once someone has looked. The same copy puts a backup back where a
+database is missing (``routine_scan.sh``, with ``--settle 0``).
+
+It says how big the copy is and how long it took (the wait for the mount to
+settle not counted). With ``--warn-over MB`` a copy bigger than that gets a
+line of its own, so that a backup outgrowing this way of copying is seen.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sqlite3
+import sys
+import time
+from contextlib import closing
+from pathlib import Path
+
+#: The exit status of a refused copy; any other failure exits 1.
+REFUSED = 3
+
+
+class Refused(Exception):
+    """A copy that would put a worse backup in place of the one there."""
+
+
+def integrity(path: Path) -> str:
+    """SQLite's verdict on a database file: ``ok``, or what is wrong with it."""
+    with closing(sqlite3.connect(path)) as check:
+        return check.execute("PRAGMA integrity_check").fetchone()[0]
+
+
+def backup(
+    source: Path, destination: Path, *, settle: float = 10.0, allow_shrink: bool = False
+) -> int:
+    """Copy ``source`` over ``destination``, checked; the size of the copy in bytes."""
+    if not source.is_file() or source.stat().st_size == 0:
+        raise Refused(f"{source} is missing or empty")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    partial = destination.with_name(f"{destination.name}.{os.getpid()}.part")
+    try:
+        # Read-only: opening a database that has gone missing must not create an empty one.
+        uri = source.resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as src:
+            with closing(sqlite3.connect(partial)) as dst:
+                src.backup(dst)
+        verdict = integrity(partial)
+        if verdict != "ok":
+            raise RuntimeError(f"backup copy failed its integrity check: {verdict}")
+        size = partial.stat().st_size
+        if destination.exists() and not allow_shrink:
+            before = destination.stat().st_size
+            if size < before / 2:
+                raise Refused(
+                    f"the copy of {source} is {size / 1e6:.1f} MB, less than half of the "
+                    f"{before / 1e6:.1f} MB backup it would replace; the backup is kept "
+                    "(--allow-shrink to replace it after checking by hand)"
+                )
+        os.replace(partial, destination)
+    finally:
+        partial.unlink(missing_ok=True)
+    time.sleep(settle)
+    landed = destination.stat().st_size
+    if landed != size:
+        raise RuntimeError(f"backup is {landed} bytes after settling, expected {size}")
+    return size
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Copy a SQLite database to a backup path safely.")
+    parser.add_argument("source")
+    parser.add_argument("destination")
+    parser.add_argument(
+        "--allow-shrink",
+        action="store_true",
+        help="replace the backup even with a copy less than half its size",
+    )
+    parser.add_argument(
+        "--settle",
+        type=float,
+        default=10.0,
+        help="seconds to wait before reading the copy back (default 10, for a network mount)",
+    )
+    parser.add_argument(
+        "--warn-over",
+        type=float,
+        default=None,
+        metavar="MB",
+        help="say so on a line of its own when the copy is bigger than this many MB",
+    )
+    args = parser.parse_args(argv)
+    started = time.monotonic()
+    try:
+        written = backup(
+            Path(args.source),
+            Path(args.destination),
+            settle=args.settle,
+            allow_shrink=args.allow_shrink,
+        )
+    except Refused as exc:
+        print(f"backup refused: {exc}")
+        return REFUSED
+    took = max(time.monotonic() - started - args.settle, 0.0)
+    print(f"backup: {args.destination} ({written / 1e6:.1f} MB, {took:.1f} s, integrity ok)")
+    if args.warn_over is not None and written > args.warn_over * 1e6:
+        print(
+            f"large database: {args.source} is {written / 1e6:.1f} MB, over {args.warn_over:g} MB;"
+            f" its backup took {took:.1f} s"
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "poly-beta"
+version = "0.1.0"
+description = "NBA 和五大联赛的 Polymarket 定价与模拟盘工具：一个仓库，一个入口（poly）"
+readme = "README.md"
+requires-python = ">=3.11"
+# 各项目运行时需要的全部依赖，合在一起装一次。
+dependencies = [
+    # nba
+    "numpy>=1.26",
+    "requests>=2.31",
+    "pdfplumber>=0.11",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+# nba 的新闻士气可以改用 Claude 打分（默认用智谱 GLM，不需要这个）。
+ai = ["anthropic>=0.70"]
+
+[project.scripts]
+poly = "polybeta.cli:entry"
+
+[tool.setuptools]
+# 每个项目的包留在 projects/<项目>/ 里原来的位置。
+package-dir = { "polybeta" = "src/polybeta", "nbapoly" = "projects/nba/src/nbapoly" }
+packages = ["polybeta", "nbapoly"]
+
+# 根目录的 pytest 只跑 poly 自己的测试；各项目的测试用 poly test 跑，每个项目一个进程。
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["projects/*/data", "projects/*/reports"]
+
+[tool.ruff.lint]
+select = ["E9", "F", "B"]
+ignore = ["B008", "B905"]
