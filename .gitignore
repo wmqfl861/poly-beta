@@ -9,7 +9,10 @@ dist/
 .env
 .env.*
 !.env.example
-projects/*/data/
+projects/*/data/*
+# 英格兰的测试和 D 段登记要读的研究结果和代码快照
+!projects/england/data/.keep
+!projects/england/data/research/
 projects/*/reports/
 projects/*/logs/
 projects/*/config.yaml

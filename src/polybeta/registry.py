@@ -43,6 +43,13 @@ class Project:
     live_words: tuple[str, ...] = ()
     """Arguments that would make this project's own command line trade for real
     (on top of the words every project shares, see ``safety.py``)."""
+    requires: tuple[str, ...] = ()
+    """Modules it imports at start; ``poly doctor`` says which are missing."""
+    keep: tuple[str, ...] = ()
+    """Data files that ``poly import`` brings in all the same, as patterns relative to
+    the project (its tests or its registered forward test read them)."""
+    frozen: str = ""
+    """What must not change, and until when (shown by ``poly verify``)."""
 
     @property
     def path(self) -> Path:
@@ -66,6 +73,9 @@ PROJECTS: tuple[Project, ...] = (
             "routine": ("bash", "scripts/routine_scan.sh"),
             "demo": ("python", "examples/offline_demo.py"),
         },
+        requires=("numpy", "requests", "pdfplumber"),
+        frozen="own-model、players、news-morale 三个登记的检验到 2027-02-08 判定，"
+        "之前不改登记文件点名的常数、规则和记录时刻（docs/preregistration/）",
     ),
     Project(
         key="england",
@@ -77,6 +87,21 @@ PROJECTS: tuple[Project, ...] = (
         source="待上传：england-soccer-poly.zip（英超英冠预测工具对话）",
         python_paths=(".",),
         live_words=("live-check",),
+        requires=(
+            "numpy",
+            "scipy",
+            "pandas",
+            "requests",
+            "yaml",
+            "dotenv",
+            "pydantic",
+            "click",
+            "bs4",
+            "lxml",
+        ),
+        keep=("data/.keep", "data/research/**"),
+        frozen="D 段前向检验按代码指纹和配置哈希认样本：engpoly/model、ai、data、research/shadow.py、"
+        "runner 里和预测有关的函数，以及 config 的 model、market、betting 等段都不能改（docs/D段登记.md）",
     ),
     Project(
         key="spain",
@@ -87,6 +112,18 @@ PROJECTS: tuple[Project, ...] = (
         marker="main.py",
         source="待上传：laliga_poly.zip（西甲西乙预测工具对话）",
         python_paths=(".",),
+        requires=(
+            "numpy",
+            "scipy",
+            "pandas",
+            "requests",
+            "yaml",
+            "lxml",
+            "bs4",
+            "dateutil",
+            "pypdf",
+        ),
+        frozen="模拟盘规则 s1214：模型和规则参数不改，改了就另起规则名重新计（评估口径约需 950 笔）",
     ),
     Project(
         key="germany",
@@ -97,27 +134,58 @@ PROJECTS: tuple[Project, ...] = (
         marker="blpoly/__init__.py",
         source="待上传：bundesliga-polymarket（德甲德乙预测工具对话，最新是 batch2 分支）",
         python_paths=(".",),
-        shortcuts={"settle": ("python", "scripts/paper_settle.py")},
+        shortcuts={
+            "settle": ("python", "scripts/paper_settle.py"),
+            "fetch": ("python", "scripts/fetch_history.py"),
+            "keys": ("python", "scripts/check_keys.py"),
+            "backtest": ("python", "scripts/backtest.py"),
+            "demo": ("python", "scripts/demo_offline.py"),
+        },
+        requires=(
+            "numpy",
+            "scipy",
+            "pandas",
+            "requests",
+            "yaml",
+            "pydantic",
+            "dotenv",
+            "lxml",
+            "bs4",
+        ),
+        frozen="纸面记录按 RULESET 计样本，现行做法是用户定的规则，不经同意不改（转正要过 50 注和 200 注两关）",
     ),
     Project(
         key="italy",
         name="意甲 / 意乙",
         leagues=("意甲 Serie A", "意乙 Serie B"),
         aliases=("serie-a", "serie-b", "seriea", "calcio", "calcio-edge", "意甲", "意乙"),
-        entry=("-m", "calcio_edge"),
-        marker="calcio_edge/__init__.py",
+        entry=("-m", "calcio_edge.cli"),
+        marker="calcio_edge/cli.py",
         source="待上传：calcio_edge.zip（意甲意乙预测工具对话）",
         python_paths=(".",),
+        requires=("numpy", "scipy", "pandas", "requests", "pydantic"),
+        frozen="纸面账本按规则名计样本：RULE_GEN 开关、门槛、时段和仓位都不改（50 / 100 / 200 个盘口的检查点）",
     ),
     Project(
         key="france",
         name="法甲 / 法乙",
         leagues=("法甲 Ligue 1", "法乙 Ligue 2"),
-        aliases=("ligue1", "ligue2", "ligue-1", "ligue-2", "ligue-poly", "ligue_poly", "法甲", "法乙"),
+        aliases=(
+            "ligue1",
+            "ligue2",
+            "ligue-1",
+            "ligue-2",
+            "ligue-poly",
+            "ligue_poly",
+            "法甲",
+            "法乙",
+        ),
         entry=("-m", "ligue_poly"),
         marker="ligue_poly/__init__.py",
         source="待上传：ligue-poly.zip（法甲法乙预测工具对话）",
         python_paths=(".",),
+        requires=("numpy", "scipy", "pandas", "requests", "yaml"),
+        frozen="前向账本三种口径并行，满 150 注才定主口径：模型、risk 段和白名单不改",
     ),
 )
 

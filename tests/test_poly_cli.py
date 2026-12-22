@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 import sys
 from pathlib import Path
 
@@ -67,7 +68,7 @@ def test_nba_command_runs_from_its_directory(monkeypatch):
     monkeypatch.delenv("POLY_ALLOW_LIVE", raising=False)
     rec = Recorder()
     assert cli.main(["nba", "lines", "--all"], out=io.StringIO(), runner=rec) == 0
-    (cmd, cwd, child_env), = rec.calls
+    ((cmd, cwd, child_env),) = rec.calls
     assert cmd == [sys.executable, "-m", "nbapoly", "lines", "--all"]
     assert cwd == ROOT / "projects" / "nba"
     assert child_env["PYTHONPATH"].startswith(str(ROOT / "projects" / "nba" / "src"))
@@ -104,7 +105,17 @@ def test_missing_project_says_where_its_code_comes_from(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize(
     "argv",
-    [["scan", "--live"], ["scan", "--mode", "live"], ["scan", "--mode=LIVE"], ["--real"]],
+    [
+        ["scan", "--live"],
+        ["scan", "--mode", "live"],
+        ["scan", "--mode=LIVE"],
+        ["--real"],
+        # argparse takes these for --live and --mode live
+        ["scan", "--li", "--confirm"],
+        ["scan", "--l"],
+        ["scan", "--live=1"],
+        ["scan", "--mo", "live"],
+    ],
 )
 def test_live_requests_are_refused_without_the_switch(argv):
     out = io.StringIO()
@@ -112,6 +123,35 @@ def test_live_requests_are_refused_without_the_switch(argv):
     assert cli.run_project(find("nba"), argv, out=out, environ={}, runner=rec) == 4
     assert not rec.calls
     assert "POLY_ALLOW_LIVE" in out.getvalue()
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["scan", "--limit", "5"],
+        ["scan", "--refit"],
+        ["scan", "--mode", "paper"],
+        ["--leagues", "live"],
+    ],
+)
+def test_other_options_are_not_taken_for_live_ones(argv):
+    assert safety.live_request(argv) is None
+
+
+def test_every_projects_wallet_names_arrive_empty():
+    given = {name: "secret" for name in safety.WALLET_NAMES}
+    for p in PROJECTS:
+        child = env.project_environment(p.key, given, {}, allow_live=False)
+        assert {child[name] for name in safety.WALLET_NAMES} == {""}
+        child = env.project_environment(p.key, given, {}, allow_live=True)
+        assert {child[name] for name in safety.WALLET_NAMES} == {"secret"}
+
+
+def test_scripts_find_this_python(monkeypatch):
+    rec = Recorder()
+    cli.run_project(find("nba"), ["routine", "r", "b"], out=io.StringIO(), environ={}, runner=rec)
+    ((_, _, child_env),) = rec.calls
+    assert child_env["PATH"].split(os.pathsep)[0] == str(Path(sys.executable).parent)
 
 
 def test_project_specific_live_words():
@@ -126,8 +166,8 @@ def test_switch_in_env_file_does_not_count(monkeypatch, tmp_path):
     rec = Recorder()
     assert cli.run_project(find("nba"), ["scan", "--live"], out=out, environ={}, runner=rec) == 4
     assert cli.run_project(find("nba"), ["scan"], out=out, environ={}, runner=rec) == 0
-    (_, _, child_env), = rec.calls
-    assert "POLY_PRIVATE_KEY" not in child_env
+    ((_, _, child_env),) = rec.calls
+    assert child_env["POLY_PRIVATE_KEY"] == ""
     assert "POLY_ALLOW_LIVE" not in child_env
 
 
@@ -136,7 +176,7 @@ def test_unified_keys_reach_the_projects_own_names():
         "nba", {}, {"POLY_GLM_API_KEY": "k1", "POLY_PRIVATE_KEY": "w"}, allow_live=False
     )
     assert child["NBAPOLY_GLM_API_KEY"] == "k1"
-    assert "POLY_PRIVATE_KEY" not in child
+    assert child["POLY_PRIVATE_KEY"] == ""
 
 
 def test_callers_environment_wins_over_env_file():
@@ -153,15 +193,26 @@ def test_callers_environment_wins_over_env_file():
 def test_env_file_parsing(tmp_path):
     path = tmp_path / ".env"
     path.write_text(
-        "# comment\n\nexport A=1\nB = \"two words\"\nC='x'\nnot a pair\nD=\n", encoding="utf-8"
+        "# comment\n\nexport A=1\nB = \"two words\"\nC='x'\nnot a pair\nD=\n"
+        "E=5  # why\nF=   # nothing\nG='a # b' # c\nH=a#b\n",
+        encoding="utf-8-sig",  # as Windows Notepad saves it
     )
-    assert env.read_env_file(path) == {"A": "1", "B": "two words", "C": "x", "D": ""}
+    assert env.read_env_file(path) == {
+        "A": "1",
+        "B": "two words",
+        "C": "x",
+        "D": "",
+        "E": "5",
+        "F": "",
+        "G": "a # b",
+        "H": "a#b",
+    }
     assert env.read_env_file(tmp_path / "missing") == {}
 
 
 def test_env_example_lists_every_unified_key():
     text = (ROOT / ".env.example").read_text(encoding="utf-8")
-    for name in (*env.ALIASES, *env.WALLET_NAMES):
+    for name in env.ALIASES:
         assert f"\n{name}=" in text
 
 
@@ -169,10 +220,39 @@ def test_test_command_runs_each_project_in_its_own_process(monkeypatch):
     rec = Recorder()
     out = io.StringIO()
     assert cli.main(["test", "nba", "--", "-k", "fees"], out=out, runner=rec) == 0
-    (cmd, cwd, _), = rec.calls
+    ((cmd, cwd, _),) = rec.calls
     assert cwd == ROOT / "projects" / "nba"
     assert cmd[-3:] == ["tests", "-k", "fees"]
     assert "| nba | 通过 |" in out.getvalue()
+
+
+def test_tests_never_see_a_wallet(monkeypatch):
+    monkeypatch.setenv("POLYMARKET_PRIVATE_KEY", "secret")
+    monkeypatch.setenv("POLY_ALLOW_LIVE", "1")
+    rec = Recorder()
+    assert cli.main(["test", "nba"], out=io.StringIO(), runner=rec) == 0
+    ((_, _, child_env),) = rec.calls
+    assert child_env["POLYMARKET_PRIVATE_KEY"] == ""
+    assert "POLY_ALLOW_LIVE" not in child_env
+
+
+def test_side_by_side_runs_keep_each_result(monkeypatch):
+    def fake(cmd, *, cwd, env):
+        return (0, "fine\n") if cwd == ROOT else (1, "one failed\n")
+
+    monkeypatch.setattr(cli, "_run_quietly", fake)
+    out = io.StringIO()
+    assert cli.main(["test", "poly", "nba", "-j", "2"], out=out) == 1
+    text = out.getvalue()
+    assert "fine" in text and "one failed" in text
+    assert "| poly | 通过 |" in text and "| nba | 失败（退出码 1） |" in text
+
+
+def test_pytest_options_pass_through():
+    rec = Recorder()
+    assert cli.main(["test", "nba", "-x", "--", "-k", "fees"], out=io.StringIO(), runner=rec) == 0
+    ((cmd, _, _),) = rec.calls
+    assert cmd[-4:] == ["tests", "-x", "-k", "fees"]
 
 
 def test_test_command_reports_failures():

@@ -1,0 +1,5 @@
+# 前向检验按字节核对代码：在 Windows 上检出时也不许把换行改成 CRLF。
+projects/** -text
+manifests/** -text
+*.py text eol=lf
+*.sh text eol=lf
