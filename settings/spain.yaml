@@ -1,0 +1,73 @@
+# 本机配置（只写和内置默认值 lpoly/config.py DEFAULTS 不同的项）。密钥放 .env，不要写在这里。
+# 2026-12-14 北京时间 15:37 起（独立审核方案第 8 节第 0 步 + 实施）：
+#   - betting.strategy 改为 s1214（= s1208 的规则 + 修掉的错误）。s1208 的历史注单不改写，perf --strategy s1208 仍可查看。
+#   - rfef.enabled: 15:37 先关掉（P0-3 热修：按轮次推算在有补赛时出错、昵称对错人）；同日改成按日期顺序判断、全名对人，
+#     用缓存的公告和 ESPN 赛后大名单核对（10-01 以后 75 次判停赛全对、0 次判错）后重新打开
+#   - news.google_news: false（P1-8：news.google.com/robots.txt 对所有访问者都不允许 /rss/search）
+#   - odds_api.markets 去掉 spreads（P3-5：让球数据没有地方使用，每次省 1 个 credit/联赛；Pinnacle 只作参照）
+#   - llm.concurrency 3 → 6（P3-1 第 4 点；遇到 1302 限流会自动降并发）
+# 2026-12-15（/home/claude/audit/decisions_20261215.md 第 1、2 项和第 7.1 条，都记在 s1214 下）：
+#   - 07:44 第 1 项第一步：news 段改成下面的来源口径（备份 config.yaml.bak_20261215）
+#   - 第 2 项第二步（代码 + 配置，上线时间见 README 第 7 节末尾）：加 22 家俱乐部官网 RSS（news.team_feeds）和表 C 的 4 个媒体 RSS；
+#     代码里同时上线：“标题 + 开头 300 字”归队、队名泛词（deportivo / espanol / sociedad）不再错归、大名单保险、news --collect-only
+betting:
+  strategy: s1214
+  bankroll_scope: strategy   # P1-1：s1214 的资金只算本版自己的盈亏，从 1000 起算（s1208 是 all：所有策略加在一起）
+
+rfef:
+  enabled: true
+
+news:
+  # 2026-12-15 决定（/home/claude/audit/decisions_20261215.md 第 1、2 项）：新闻和伤停内容不用 robots.txt 点名禁止 AI 爬虫的网站
+  google_news: false
+  gdelt: false          # 检索接口会带进任何网站的标题；“按文章域名检查 robots”做好之前先关
+  blocked_domains: [jornadaperfecta.com, marca.com, as.com, mundodeportivo.com]
+  structured:
+    sources: [futbolfantasy]     # 不再抓、也不再用 Biwenger
+  rss_feeds:
+    - https://okdiario.com/deportes/futbol/feed
+    - https://www.lavozdeasturias.es/sporting1905/index.xml
+    - https://www.lavozdeasturias.es/azulcarbayon/index.xml
+    - https://plazadeportiva.valenciaplaza.com/noticias/rss/plazadeportiva
+    - https://cordobadeporte.com/feed/
+    - https://diariofranjiverde.com/feed/
+    - https://mundobetis.com/feed/
+    - https://www.udlaspalmas.net/feed/
+    - https://www.5maseldescuento.es/feed/
+    # 第 2 项表 C（要“标题 + 开头归队”和队名泛词修复，和代码一起上线）
+    - https://www.estadiodeportivo.com/sitemaps/rss.xml
+    - https://www.elsevillista.es/feeds/posts/default?alt=rss
+    - https://www.elespanol.com/rss/deportes/futbol/
+    - {url: https://okdiario.com/diariomadridista/feed, team: Real Madrid}   # 皇马专题：只归皇马（否则上一个对手的名额会被它的赛后稿占满）
+  # 第 2 项表 B：俱乐部官网 RSS（键是规范名）。只取本次有比赛的球队的；女足、梯队、B 队、基金会、票务等条目先滤掉，
+  # 其余一律归到这家俱乐部，来源等级按官网（1.0）。内置默认值里也是这 22 家：停用某一家写成 `球队: null`，
+  # 全部停用写 `team_feeds: null`（只删掉这里的行不够）
+  team_feeds:
+    Elche: https://www.elchecf.es/rss
+    Getafe: https://www.getafecf.com/rss
+    Levante: https://www.levanteud.com/rss
+    Malaga: https://www.malagacf.com/rss
+    Rayo Vallecano: https://www.rayovallecano.es/rss
+    Valencia: https://www.valenciacf.com/rss
+    Albacete: https://www.albacetebalompie.es/rss
+    Andorra: https://www.fcandorra.com/es/rss
+    Burgos: https://www.burgoscf.es/rss
+    Cadiz: https://www.cadizcf.com/rss
+    Castellon: https://www.cdcastellon.com/feed/
+    Cordoba: https://www.cordobacf.com/rss
+    Eibar: https://www.sdeibar.com/rss
+    Girona: https://www.gironafc.cat/es/rss
+    Granada: https://www.granadacf.es/rss
+    Las Palmas: https://www.udlaspalmas.es/rss
+    Mallorca: https://www.rcdmallorca.es/rss
+    Oviedo: https://www.realoviedo.es/rss
+    Sabadell: https://www.cesabadellfc.com/es/feed/
+    Sporting Gijon: https://www.realsporting.com/rss
+    Tenerife: https://www.clubdeportivotenerife.es/rss
+    Valladolid: https://www.realvalladolid.es/rss
+
+odds_api:
+  markets: ["h2h", "totals"]
+
+llm:
+  concurrency: 6

@@ -1,0 +1,293 @@
+{
+ "ucl": [
+  {
+   "matchID": 87482,
+   "matchDateTimeUTC": "2026-12-08T20:00:00Z",
+   "matchIsFinished": true,
+   "leagueShortcut": "ucl",
+   "leagueSeason": 2026,
+   "team1": {
+    "teamName": "FC Bayern München"
+   },
+   "team2": {
+    "teamName": "Slavia Prag"
+   },
+   "group": {
+    "groupOrderID": 6,
+    "groupName": "6.Spieltag"
+   },
+   "matchResults": [
+    {
+     "resultID": 132345,
+     "resultName": "Halbzeit",
+     "pointsTeam1": 1,
+     "pointsTeam2": 3,
+     "resultOrderID": 1,
+     "resultTypeID": 1,
+     "resultTypeKind": "HalfTime",
+     "resultDescription": "Ergebnis nach Ende der ersten Halbzeit"
+    },
+    {
+     "resultID": 132346,
+     "resultName": "Endergebnis",
+     "pointsTeam1": 3,
+     "pointsTeam2": 5,
+     "resultOrderID": 2,
+     "resultTypeID": 2,
+     "resultTypeKind": "After90Minutes",
+     "resultDescription": "Ergebnis nach Ende der offiziellen Spielzeit"
+    }
+   ]
+  },
+  {
+   "matchID": 87490,
+   "matchDateTimeUTC": "2026-12-09T20:00:00Z",
+   "matchIsFinished": true,
+   "leagueShortcut": "ucl",
+   "leagueSeason": 2026,
+   "team1": {
+    "teamName": "Borussia Dortmund"
+   },
+   "team2": {
+    "teamName": "Inter Mailand"
+   },
+   "group": {
+    "groupOrderID": 6,
+    "groupName": "6.Spieltag"
+   },
+   "matchResults": [
+    {
+     "resultID": 132445,
+     "resultName": "Halbzeit",
+     "pointsTeam1": 0,
+     "pointsTeam2": 1,
+     "resultOrderID": 1,
+     "resultTypeID": 1,
+     "resultTypeKind": "HalfTime",
+     "resultDescription": "Ergebnis nach Ende der ersten Halbzeit"
+    },
+    {
+     "resultID": 132446,
+     "resultName": "Endergebnis",
+     "pointsTeam1": 2,
+     "pointsTeam2": 1,
+     "resultOrderID": 2,
+     "resultTypeID": 2,
+     "resultTypeKind": "After90Minutes",
+     "resultDescription": "Ergebnis nach Ende der offiziellen Spielzeit"
+    }
+   ]
+  },
+  {
+   "matchID": 87501,
+   "matchDateTimeUTC": "2027-01-19T20:00:00Z",
+   "matchIsFinished": false,
+   "leagueShortcut": "ucl",
+   "leagueSeason": 2026,
+   "team1": {
+    "teamName": "Aston Villa"
+   },
+   "team2": {
+    "teamName": "Borussia Dortmund"
+   },
+   "group": {
+    "groupOrderID": 7,
+    "groupName": "7. Spieltag"
+   },
+   "matchResults": []
+  },
+  {
+   "matchID": 87511,
+   "matchDateTimeUTC": "2027-01-20T20:00:00Z",
+   "matchIsFinished": false,
+   "leagueShortcut": "ucl",
+   "leagueSeason": 2026,
+   "team1": {
+    "teamName": "Manchester United FC"
+   },
+   "team2": {
+    "teamName": "FC Bayern München"
+   },
+   "group": {
+    "groupOrderID": 7,
+    "groupName": "7. Spieltag"
+   },
+   "matchResults": []
+  }
+ ],
+ "uel2026": [
+  {
+   "matchID": 87755,
+   "matchDateTimeUTC": "2026-12-10T17:45:00Z",
+   "matchIsFinished": true,
+   "leagueShortcut": "uel2026",
+   "leagueSeason": 2026,
+   "team1": {
+    "teamName": "RSC Anderlecht"
+   },
+   "team2": {
+    "teamName": "TSG Hoffenheim"
+   },
+   "group": {
+    "groupOrderID": 6,
+    "groupName": "6. Spieltag"
+   },
+   "matchResults": [
+    {
+     "resultID": 132596,
+     "resultName": "Halbzeit",
+     "pointsTeam1": 0,
+     "pointsTeam2": 3,
+     "resultOrderID": 1,
+     "resultTypeID": 1,
+     "resultTypeKind": "HalfTime",
+     "resultDescription": "Ergebnis nach Ende der ersten Halbzeit"
+    },
+    {
+     "resultID": 132597,
+     "resultName": "Endergebnis",
+     "pointsTeam1": 1,
+     "pointsTeam2": 4,
+     "resultOrderID": 2,
+     "resultTypeID": 2,
+     "resultTypeKind": "After90Minutes",
+     "resultDescription": "Ergebnis nach Ende der offiziellen Spielzeit"
+    }
+   ]
+  },
+  {
+   "matchID": 87756,
+   "matchDateTimeUTC": "2026-12-10T20:00:00Z",
+   "matchIsFinished": true,
+   "leagueShortcut": "uel2026",
+   "leagueSeason": 2026,
+   "team1": {
+    "teamName": "Bayer 04 Leverkusen"
+   },
+   "team2": {
+    "teamName": "Besiktas Istanbul"
+   },
+   "group": {
+    "groupOrderID": 6,
+    "groupName": "6. Spieltag"
+   },
+   "matchResults": [
+    {
+     "resultID": 132626,
+     "resultName": "Halbzeit",
+     "pointsTeam1": 1,
+     "pointsTeam2": 0,
+     "resultOrderID": 1,
+     "resultTypeID": 1,
+     "resultTypeKind": "HalfTime",
+     "resultDescription": "Ergebnis nach Ende der ersten Halbzeit"
+    },
+    {
+     "resultID": 132627,
+     "resultName": "Endergebnis",
+     "pointsTeam1": 4,
+     "pointsTeam2": 0,
+     "resultOrderID": 2,
+     "resultTypeID": 2,
+     "resultTypeKind": "After90Minutes",
+     "resultDescription": "Ergebnis nach Ende der offiziellen Spielzeit"
+    }
+   ]
+  },
+  {
+   "matchID": 87757,
+   "matchDateTimeUTC": "2027-01-21T17:45:00Z",
+   "matchIsFinished": false,
+   "leagueShortcut": "uel2026",
+   "leagueSeason": 2026,
+   "team1": {
+    "teamName": "Olympiakos Piräus"
+   },
+   "team2": {
+    "teamName": "TSG Hoffenheim"
+   },
+   "group": {
+    "groupOrderID": 7,
+    "groupName": "7. Spieltag"
+   },
+   "matchResults": []
+  },
+  {
+   "matchID": 87758,
+   "matchDateTimeUTC": "2027-01-21T20:00:00Z",
+   "matchIsFinished": false,
+   "leagueShortcut": "uel2026",
+   "leagueSeason": 2026,
+   "team1": {
+    "teamName": "Bayer 04 Leverkusen"
+   },
+   "team2": {
+    "teamName": "FC Red Bull Salzburg"
+   },
+   "group": {
+    "groupOrderID": 7,
+    "groupName": "7. Spieltag"
+   },
+   "matchResults": []
+  }
+ ],
+ "uecl2026": [
+  {
+   "matchID": 88358,
+   "matchDateTimeUTC": "2026-12-10T17:45:00Z",
+   "matchIsFinished": true,
+   "leagueShortcut": "uecl2026",
+   "leagueSeason": 2026,
+   "team1": {
+    "teamName": "SC Freiburg"
+   },
+   "team2": {
+    "teamName": "Panathinaikos FC"
+   },
+   "group": {
+    "groupOrderID": 5,
+    "groupName": "5. Spieltag"
+   },
+   "matchResults": [
+    {
+     "resultID": 132592,
+     "resultName": "Halbzeit",
+     "pointsTeam1": 0,
+     "pointsTeam2": 1,
+     "resultOrderID": 1,
+     "resultTypeID": 1,
+     "resultTypeKind": "HalfTime",
+     "resultDescription": "Ergebnis nach Ende der ersten Halbzeit"
+    },
+    {
+     "resultID": 132593,
+     "resultName": "Endergebnis",
+     "pointsTeam1": 2,
+     "pointsTeam2": 1,
+     "resultOrderID": 2,
+     "resultTypeID": 2,
+     "resultTypeKind": "After90Minutes",
+     "resultDescription": "Ergebnis nach Ende der offiziellen Spielzeit"
+    }
+   ]
+  },
+  {
+   "matchID": 88379,
+   "matchDateTimeUTC": "2026-12-17T20:00:00Z",
+   "matchIsFinished": false,
+   "leagueShortcut": "uecl2026",
+   "leagueSeason": 2026,
+   "team1": {
+    "teamName": "FK Kauno Žalgiris"
+   },
+   "team2": {
+    "teamName": "SC Freiburg"
+   },
+   "group": {
+    "groupOrderID": 6,
+    "groupName": "6. Spieltag"
+   },
+   "matchResults": []
+  }
+ ]
+}

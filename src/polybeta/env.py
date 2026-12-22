@@ -27,11 +27,13 @@ __all__ = [
 ]
 
 # unified name -> {project key -> that project's own names}
-# (england's and france's own names are filled in when their code arrives; france also
-# reads its keys from projects/france/config.yaml).
+# (france reads no variables: its keys go in projects/france/config.yaml). england's
+# LLM_API_KEY is for the GLM Coding Plan, like nba's; the other three use Zhipu's
+# pay-as-you-go endpoint. Someone with two keys sets the project's own name in .env.
 ALIASES: dict[str, dict[str, tuple[str, ...]]] = {
     "POLY_GLM_API_KEY": {
         "nba": ("NBAPOLY_GLM_API_KEY",),
+        "england": ("LLM_API_KEY",),
         "spain": ("ZHIPU_API_KEY",),
         "germany": ("ZHIPU_API_KEY",),
         "italy": ("ZHIPU_API_KEY",),
@@ -39,15 +41,19 @@ ALIASES: dict[str, dict[str, tuple[str, ...]]] = {
     "POLY_GLM_BASE_URL": {"nba": ("NBAPOLY_GLM_BASE_URL",)},
     "POLY_ANTHROPIC_API_KEY": {"nba": ("NBAPOLY_ANTHROPIC_API_KEY",)},
     "POLY_ODDS_API_KEY": {
+        "england": ("ODDS_API_KEY",),
         "spain": ("ODDS_API_KEY",),
         "germany": ("ODDS_API_KEY",),
         "italy": ("ODDS_API_KEY",),
     },
     "POLY_FOOTBALL_DATA_ORG_TOKEN": {
+        "england": ("FOOTBALL_DATA_ORG_TOKEN",),
+        "spain": ("FOOTBALL_DATA_ORG_KEY",),
         "germany": ("FOOTBALL_DATA_ORG_KEY",),
         "italy": ("FOOTBALL_DATA_ORG_KEY",),
     },
     "POLY_API_FOOTBALL_KEY": {
+        "england": ("API_FOOTBALL_KEY",),
         "spain": ("APIFOOTBALL_KEY",),
         "germany": ("API_FOOTBALL_KEY",),
         "italy": ("API_FOOTBALL_KEY",),
@@ -89,11 +95,13 @@ def project_environment(
     file_values: Mapping[str, str],
     *,
     allow_live: bool,
+    defaults: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
     """The environment a project's command runs with.
 
     ``base`` is the caller's environment, which wins over ``.env``; each unified key
-    is then copied to the project's own names where those are unset. Wallet names
+    is then copied to the project's own names where those are unset. ``defaults`` are the
+    settings the project's registered runs were made with, used where nothing else is set. Wallet names
     are emptied unless ``allow_live``.
     """
     env = dict(file_values)
@@ -105,6 +113,9 @@ def project_environment(
         for name in per_project.get(project_key, ()):
             if not env.get(name):
                 env[name] = value
+    for name, value in (defaults or {}).items():
+        if not env.get(name):
+            env[name] = value
     if not allow_live:
         blank_wallet(env)
     return env

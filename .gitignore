@@ -10,9 +10,11 @@ dist/
 .env.*
 !.env.example
 projects/*/data/*
-# 英格兰的测试和 D 段登记要读的研究结果和代码快照
-!projects/england/data/.keep
+# 例外：测试、登记和现行规则要读的文件
 !projects/england/data/research/
+!projects/germany/data/manual/
+!projects/italy/data/calibration.json
+!projects/italy/data/pm_combo.json
 projects/*/reports/
 projects/*/logs/
 projects/*/config.yaml

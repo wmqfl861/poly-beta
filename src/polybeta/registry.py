@@ -48,6 +48,14 @@ class Project:
     keep: tuple[str, ...] = ()
     """Data files that ``poly import`` brings in all the same, as patterns relative to
     the project (its tests or its registered forward test read them)."""
+    leave: tuple[str, ...] = ()
+    """Files of its package that ``poly import`` leaves out, as patterns: what the
+    packaging added beside the project's own files (audits, ledgers, fitted models)."""
+    defaults: dict[str, str] = field(default_factory=dict)
+    """Environment variables, not keys, that its registered runs and tests rely on."""
+    settings: bool = False
+    """Whether ``settings/<key>.yaml`` holds the settings its forward test runs with;
+    ``poly setup`` copies it to the project's ``config.yaml``."""
     frozen: str = ""
     """What must not change, and until when (shown by ``poly verify``)."""
 
@@ -82,9 +90,9 @@ PROJECTS: tuple[Project, ...] = (
         name="英超 / 英冠",
         leagues=("英超 EPL", "英冠 ELC"),
         aliases=("epl", "elc", "premier-league", "championship", "engpoly", "英超", "英冠"),
-        entry=("-m", "engpoly"),
+        entry=("-m", "engpoly.cli"),
         marker="engpoly/__init__.py",
-        source="待上传：england-soccer-poly.zip（英超英冠预测工具对话）",
+        source="england-soccer-poly_d7b7af2.zip（2026-12-22 打包，提交 d7b7af2，指纹 1.1.0+faa3877739）",
         python_paths=(".",),
         live_words=("live-check",),
         requires=(
@@ -100,6 +108,9 @@ PROJECTS: tuple[Project, ...] = (
             "lxml",
         ),
         keep=("data/.keep", "data/research/**"),
+        leave=("IMPORT_INFO.md",),
+        # Without it the registered base+adj configuration hashes to something else.
+        defaults={"LLM_MODEL": "glm-5.3-flash"},
         frozen="D 段前向检验按代码指纹和配置哈希认样本：engpoly/model、ai、data、research/shadow.py、"
         "runner 里和预测有关的函数，以及 config 的 model、market、betting 等段都不能改（docs/D段登记.md）",
     ),
@@ -110,7 +121,7 @@ PROJECTS: tuple[Project, ...] = (
         aliases=("laliga", "segunda", "laliga-poly", "lpoly", "西甲", "西乙"),
         entry=("main.py",),
         marker="main.py",
-        source="待上传：laliga_poly.zip（西甲西乙预测工具对话）",
+        source="laliga_poly_soccer-import-laliga_20261222.zip（代码最后改于 2026-12-15，规则 s1214）",
         python_paths=(".",),
         requires=(
             "numpy",
@@ -123,6 +134,8 @@ PROJECTS: tuple[Project, ...] = (
             "dateutil",
             "pypdf",
         ),
+        leave=("IMPORT_NOTES.md", "SHA256SUMS", "docs/audit/**", "forward_test/**"),
+        settings=True,
         frozen="模拟盘规则 s1214：模型和规则参数不改，改了就另起规则名重新计（评估口径约需 950 笔）",
     ),
     Project(
@@ -132,7 +145,7 @@ PROJECTS: tuple[Project, ...] = (
         aliases=("bundesliga", "bl1", "bl2", "blpoly", "德甲", "德乙"),
         entry=("scripts/run_matchday.py",),
         marker="blpoly/__init__.py",
-        source="待上传：bundesliga-polymarket（德甲德乙预测工具对话，最新是 batch2 分支）",
+        source="bundesliga-polymarket_d1729f6.zip（提交 d1729f6，2026-12-21，RULESET 3）",
         python_paths=(".",),
         shortcuts={
             "settle": ("python", "scripts/paper_settle.py"),
@@ -151,7 +164,10 @@ PROJECTS: tuple[Project, ...] = (
             "dotenv",
             "lxml",
             "bs4",
+            "sklearn",
         ),
+        keep=("data/manual/**",),
+        settings=True,
         frozen="纸面记录按 RULESET 计样本，现行做法是用户定的规则，不经同意不改（转正要过 50 注和 200 注两关）",
     ),
     Project(
@@ -161,9 +177,14 @@ PROJECTS: tuple[Project, ...] = (
         aliases=("serie-a", "serie-b", "seriea", "calcio", "calcio-edge", "意甲", "意乙"),
         entry=("-m", "calcio_edge.cli"),
         marker="calcio_edge/cli.py",
-        source="待上传：calcio_edge.zip（意甲意乙预测工具对话）",
+        source="calcio_edge_serie-a-b_20261222.zip（2026-12-22 打包，RULE_GEN v2）",
         python_paths=(".",),
         requires=("numpy", "scipy", "pandas", "requests", "pydantic"),
+        keep=("data/calibration.json", "data/pm_combo.json"),
+        leave=("IMPORT_NOTES.md", "SHA256SUMS", "docs/**"),
+        # Its own server had both set. OpenBLAS picks other kernels otherwise, which moves
+        # probabilities by some 5e-10 and fails the byte-for-byte comparison with v1.
+        defaults={"OPENBLAS_CORETYPE": "Haswell", "OPENBLAS_NUM_THREADS": "1"},
         frozen="纸面账本按规则名计样本：RULE_GEN 开关、门槛、时段和仓位都不改（50 / 100 / 200 个盘口的检查点）",
     ),
     Project(
@@ -182,9 +203,11 @@ PROJECTS: tuple[Project, ...] = (
         ),
         entry=("-m", "ligue_poly"),
         marker="ligue_poly/__init__.py",
-        source="待上传：ligue-poly.zip（法甲法乙预测工具对话）",
+        source="soccer-import-france-ligue1-ligue2.zip（提交 46327f4，2026-12-14）",
         python_paths=(".",),
-        requires=("numpy", "scipy", "pandas", "requests", "yaml"),
+        requires=("numpy", "scipy", "pandas", "requests", "yaml", "sklearn"),
+        leave=("IMPORT.md", "MANIFEST.sha256", "docs/AUDIT_PLAN.md", "forward_test/**"),
+        settings=True,
         frozen="前向账本三种口径并行，满 150 注才定主口径：模型、risk 段和白名单不改",
     ),
 )

@@ -1,0 +1,272 @@
+[
+ {
+  "matchID": 83269,
+  "matchDateTime": "2026-12-11T20:30:00",
+  "timeZoneID": "W. Europe Standard Time",
+  "leagueId": 4937,
+  "leagueName": "1. Fußball-Bundesliga 2026/2027",
+  "leagueSeason": 2026,
+  "leagueShortcut": "bl1",
+  "matchDateTimeUTC": "2026-12-11T19:30:00Z",
+  "group": {
+   "groupName": "13. Spieltag",
+   "groupOrderID": 13,
+   "groupID": 50645
+  },
+  "team1": {
+   "teamId": 100,
+   "teamName": "Hamburger SV",
+   "shortName": "HSV",
+   "teamIconUrl": "https://upload.wikimedia.org/wikipedia/commons/f/f7/Hamburger_SV_logo.svg",
+   "teamGroupName": null,
+   "tla": null,
+   "wikidataId": "Q51974"
+  },
+  "team2": {
+   "teamId": 9,
+   "teamName": "FC Schalke 04",
+   "shortName": "S04",
+   "teamIconUrl": "https://upload.wikimedia.org/wikipedia/commons/9/97/FC_Schalke_04_Logo.png",
+   "teamGroupName": null,
+   "tla": null,
+   "wikidataId": "Q32494"
+  },
+  "lastUpdateDateTime": "2026-12-11T22:24:45.097",
+  "matchIsFinished": true,
+  "matchResults": [
+   {
+    "resultID": 132680,
+    "resultName": "Halbzeit",
+    "pointsTeam1": 0,
+    "pointsTeam2": 3,
+    "resultOrderID": 1,
+    "resultTypeID": 1,
+    "resultTypeKind": "HalfTime",
+    "resultDescription": "Ergebnis nach Ende der ersten Halbzeit"
+   },
+   {
+    "resultID": 132681,
+    "resultName": "Endergebnis",
+    "pointsTeam1": 1,
+    "pointsTeam2": 3,
+    "resultOrderID": 2,
+    "resultTypeID": 2,
+    "resultTypeKind": "After90Minutes",
+    "resultDescription": "Ergebnis nach Ende der offiziellen Spielzeit"
+   }
+  ],
+  "goals": [],
+  "location": {
+   "locationID": 1030,
+   "locationCity": "Hamburg",
+   "locationStadium": "Volksparkstadion"
+  },
+  "numberOfViewers": 57200
+ },
+ {
+  "matchID": 83264,
+  "matchDateTime": "2026-12-12T15:30:00",
+  "timeZoneID": "W. Europe Standard Time",
+  "leagueId": 4937,
+  "leagueName": "1. Fußball-Bundesliga 2026/2027",
+  "leagueSeason": 2026,
+  "leagueShortcut": "bl1",
+  "matchDateTimeUTC": "2026-12-12T14:30:00Z",
+  "group": {
+   "groupName": "13. Spieltag",
+   "groupOrderID": 13,
+   "groupID": 50645
+  },
+  "team1": {
+   "teamId": 7,
+   "teamName": "Borussia Dortmund",
+   "shortName": "Dortmund",
+   "teamIconUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/67/Borussia_Dortmund_logo.svg/960px-Borussia_Dortmund_logo.svg.png",
+   "teamGroupName": null,
+   "tla": null,
+   "wikidataId": "Q41420"
+  },
+  "team2": {
+   "teamId": 95,
+   "teamName": "FC Augsburg",
+   "shortName": "Augsburg",
+   "teamIconUrl": "https://i.imgur.com/sdE62e2.png",
+   "teamGroupName": null,
+   "tla": null,
+   "wikidataId": "Q15755"
+  },
+  "lastUpdateDateTime": "2026-12-12T19:07:48.007",
+  "matchIsFinished": true,
+  "matchResults": [
+   {
+    "resultID": 132736,
+    "resultName": "Halbzeit",
+    "pointsTeam1": 4,
+    "pointsTeam2": 0,
+    "resultOrderID": 1,
+    "resultTypeID": 1,
+    "resultTypeKind": "HalfTime",
+    "resultDescription": "Ergebnis nach Ende der ersten Halbzeit"
+   },
+   {
+    "resultID": 132737,
+    "resultName": "Endergebnis",
+    "pointsTeam1": 4,
+    "pointsTeam2": 2,
+    "resultOrderID": 2,
+    "resultTypeID": 2,
+    "resultTypeKind": "After90Minutes",
+    "resultDescription": "Ergebnis nach Ende der offiziellen Spielzeit"
+   }
+  ],
+  "goals": [],
+  "location": {
+   "locationID": 35,
+   "locationCity": "Dortmund",
+   "locationStadium": "Signal Iduna Park"
+  },
+  "numberOfViewers": 81365
+ },
+ {
+  "matchID": 83266,
+  "matchDateTime": "2026-12-13T17:30:00",
+  "timeZoneID": "W. Europe Standard Time",
+  "leagueId": 4937,
+  "leagueName": "1. Fußball-Bundesliga 2026/2027",
+  "leagueSeason": 2026,
+  "leagueShortcut": "bl1",
+  "matchDateTimeUTC": "2026-12-13T16:30:00Z",
+  "group": {
+   "groupName": "13. Spieltag",
+   "groupOrderID": 13,
+   "groupID": 50645
+  },
+  "team1": {
+   "teamId": 175,
+   "teamName": "TSG Hoffenheim",
+   "shortName": "Hoffenheim",
+   "teamIconUrl": "https://i.imgur.com/gF0PfEl.png",
+   "teamGroupName": null,
+   "tla": null,
+   "wikidataId": null
+  },
+  "team2": {
+   "teamId": 40,
+   "teamName": "FC Bayern München",
+   "shortName": "Bayern",
+   "teamIconUrl": "https://upload.wikimedia.org/wikipedia/commons/1/1f/Logo_FC_Bayern_M%C3%BCnchen_%282002%E2%80%932017%29.svg",
+   "teamGroupName": null,
+   "tla": null,
+   "wikidataId": "Q15789"
+  },
+  "lastUpdateDateTime": "2026-12-13T19:22:22.97",
+  "matchIsFinished": true,
+  "matchResults": [
+   {
+    "resultID": 132839,
+    "resultName": "Halbzeit",
+    "pointsTeam1": 1,
+    "pointsTeam2": 1,
+    "resultOrderID": 1,
+    "resultTypeID": 1,
+    "resultTypeKind": "HalfTime",
+    "resultDescription": "Ergebnis nach Ende der ersten Halbzeit"
+   },
+   {
+    "resultID": 132840,
+    "resultName": "Endergebnis",
+    "pointsTeam1": 3,
+    "pointsTeam2": 1,
+    "resultOrderID": 2,
+    "resultTypeID": 2,
+    "resultTypeKind": "After90Minutes",
+    "resultDescription": "Ergebnis nach Ende der offiziellen Spielzeit"
+   }
+  ],
+  "goals": [],
+  "location": {
+   "locationID": 1905,
+   "locationCity": "Sinsheim",
+   "locationStadium": "SNP Arena"
+  },
+  "numberOfViewers": 30150
+ },
+ {
+  "matchID": 83273,
+  "matchDateTime": "2026-12-18T20:30:00",
+  "timeZoneID": "W. Europe Standard Time",
+  "leagueId": 4937,
+  "leagueName": "1. Fußball-Bundesliga 2026/2027",
+  "leagueSeason": 2026,
+  "leagueShortcut": "bl1",
+  "matchDateTimeUTC": "2026-12-18T19:30:00Z",
+  "group": {
+   "groupName": "14. Spieltag",
+   "groupOrderID": 14,
+   "groupID": 50646
+  },
+  "team1": {
+   "teamId": 40,
+   "teamName": "FC Bayern München",
+   "shortName": "Bayern",
+   "teamIconUrl": "https://upload.wikimedia.org/wikipedia/commons/1/1f/Logo_FC_Bayern_M%C3%BCnchen_%282002%E2%80%932017%29.svg",
+   "teamGroupName": null,
+   "tla": null,
+   "wikidataId": "Q15789"
+  },
+  "team2": {
+   "teamId": 134,
+   "teamName": "SV Werder Bremen",
+   "shortName": "Bremen",
+   "teamIconUrl": "https://upload.wikimedia.org/wikipedia/commons/b/be/SV-Werder-Bremen-Logo.svg",
+   "teamGroupName": null,
+   "tla": null,
+   "wikidataId": null
+  },
+  "lastUpdateDateTime": "2026-11-05T13:17:10.247",
+  "matchIsFinished": false,
+  "matchResults": [],
+  "goals": [],
+  "location": null,
+  "numberOfViewers": null
+ },
+ {
+  "matchID": 83275,
+  "matchDateTime": "2026-12-19T15:30:00",
+  "timeZoneID": "W. Europe Standard Time",
+  "leagueId": 4937,
+  "leagueName": "1. Fußball-Bundesliga 2026/2027",
+  "leagueSeason": 2026,
+  "leagueShortcut": "bl1",
+  "matchDateTimeUTC": "2026-12-19T14:30:00Z",
+  "group": {
+   "groupName": "14. Spieltag",
+   "groupOrderID": 14,
+   "groupID": 50646
+  },
+  "team1": {
+   "teamId": 6,
+   "teamName": "Bayer 04 Leverkusen",
+   "shortName": "Leverkusen",
+   "teamIconUrl": "https://upload.wikimedia.org/wikipedia/de/f/f7/Bayer_Leverkusen_Logo.svg",
+   "teamGroupName": null,
+   "tla": null,
+   "wikidataId": "Q104761"
+  },
+  "team2": {
+   "teamId": 91,
+   "teamName": "Eintracht Frankfurt",
+   "shortName": "Frankfurt",
+   "teamIconUrl": "https://i.imgur.com/X8NFkOb.png",
+   "teamGroupName": null,
+   "tla": null,
+   "wikidataId": "Q38245"
+  },
+  "lastUpdateDateTime": "2026-07-03T08:24:52.643",
+  "matchIsFinished": false,
+  "matchResults": [],
+  "goals": [],
+  "location": null,
+  "numberOfViewers": null
+ }
+]

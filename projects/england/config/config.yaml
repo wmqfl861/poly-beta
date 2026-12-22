@@ -1,0 +1,245 @@
+# ============================================================
+# engpoly 配置文件（所有可调参数都在这里；密钥放 .env，不要写在这里）
+# ============================================================
+
+data_dir: data
+db_path: data/engpoly.db
+report_dir: reports
+timezone: Asia/Shanghai        # 报告里显示的时区
+
+# ---------------- 联赛 ----------------
+leagues:
+  EPL:
+    name: 英超
+    fd_code: E0                  # football-data.co.uk 文件名
+    fdorg_code: PL               # football-data.org 赛事代码
+    odds_api_sport: soccer_epl   # The Odds API sport key
+    polymarket_sport: epl        # Polymarket /sports 里的 sport 代码
+    polymarket_tag_id: 306       # Polymarket 主标签
+    api_football_league_id: 39
+    espn_league: eng.1           # 首发来源（ESPN 公开接口）
+    has_fpl: true
+  ELC:
+    name: 英冠
+    fd_code: E1
+    fdorg_code: ELC
+    odds_api_sport: soccer_efl_champ
+    polymarket_sport: elc
+    polymarket_tag_id: 102643
+    api_football_league_id: 40
+    espn_league: eng.2
+    has_fpl: false
+
+# 用于训练/回测的赛季（football-data.co.uk 的四位编码，2627 = 2026/27）
+seasons: ["1920", "2021", "2122", "2223", "2324", "2425", "2526", "2627"]
+current_season: "2627"
+# API-Football 的赛季参数（2026 = 2026/27）
+api_football_season: 2026
+
+# ---------------- 基础模型 ----------------
+model:
+  half_life_days: 240        # 时间衰减半衰期（回测里 120–480 选优）
+  goals_weight: 0.4          # 目标 = 0.4×进球 + 0.6×xG；没有 xG 时只用进球
+  ridge: 3.0                 # 岭惩罚强度 κ
+  max_goals: 15              # 比分矩阵截断
+  lookback_days: 1100        # 最多用多少天的历史
+  rho_bounds: [-0.25, 0.25]
+  priors:                    # 升降级先验（log 尺度：进攻 a、防守 d）
+    EPL:
+      promoted: {attack: -0.25, defence: -0.25}
+    ELC:
+      relegated: {attack: 0.20, defence: 0.20}
+      promoted: {attack: -0.10, defence: -0.10}
+  # 联赛专用参数：模型改进计划（docs/模型改进计划.md）A 段选定、B/C 段通过替换判定的才写在这里（2026-12-08）。
+  # 英冠：射门预期进球占目标 0.8（只算射正）、半衰期 365 天、κ = 10、总进球向联赛平均收缩 0.85。
+  # 英超的候选没有通过 B 段判定，仍用上面的通用设置。
+  league_overrides:
+    ELC: {half_life_days: 365, ridge: 10, shots_weight: 0.8, off_ratio: 0.0, total_shrink: 0.85}
+
+# ---------------- 红黄牌 ----------------
+cards:
+  team_prior_matches: 30     # 球队罚牌分向联赛均值收缩的先验场数
+  ref_prior_matches: 20      # 裁判收缩先验场数
+  gamma_team: 1.0
+  gamma_ref: 0.8
+  delta_sanctioned: 0.35     # 被罚下一方进球率下降比例
+  delta_opponent: 0.45       # 对手进球率上升比例
+  # 红牌发生在 6 个 15 分钟时段的概率（越往后越多，可用事件数据校准）
+  time_bin_weights: [0.06, 0.10, 0.14, 0.18, 0.24, 0.28]
+  # 累计黄牌停赛阈值，只用于“再吃一张就停赛”的提示，不直接调整 λ。
+  # 英超按轮次截止；EFL 实际按日期截止，这里的轮次只是近似，以当季规则为准。
+  yellow_thresholds:
+    EPL: [{count: 5, before_round: 19, ban: 1}, {count: 10, before_round: 32, ban: 2}, {count: 15, before_round: 38, ban: 3}]
+    ELC: [{count: 5, before_round: 23, ban: 1}, {count: 10, before_round: 41, ban: 2}, {count: 15, before_round: 46, ban: 3}]
+
+# ---------------- 伤病 / 阵容 ----------------
+availability:
+  replacement_ratio: {GK: 0.9, DEF: 0.70, MID: 0.60, FWD: 0.55}
+  defence_impact:  {GK: 0.06, DEF: 0.025, MID: 0.01, FWD: 0.0}   # 主力缺阵 → 对手 λ 上升
+  returning_efficiency: 0.8  # 伤愈首战效率
+  available_prob_floor: 0.7  # 出场概率 ≥ 它（可能 / 预计出场、FPL 75%、确认首发）当作正常可用，不调整
+  base_recent_weight: 0.3    # 基准份额 = 0.7×赛季份额 + 0.3×最近 6 场份额
+  # 英冠按角色估算时，缺阵已持续多久的权重（评分半衰期长，缺阵几周仍大部分没被评分反映）
+  duration_weight: {new: 1.0, recent: 1.0, long_term: 0.6, unknown: 1.0}
+  own_attack_cap: [-0.25, 0.15]
+  opp_attack_cap: [-0.10, 0.25]
+  fpl_status_prob: {a: 1.0, d: 0.5, i: 0.0, s: 0.0, u: 0.0, n: 0.0}
+  use_espn_player_stats: true  # 英冠球员分量：ESPN 本赛季出场 / 进球 / 助攻
+  espn_minutes: {start: 82, sub: 20}  # ESPN 没有分钟数，按首发 / 替补次数估算
+  espn_shrink_games: 5               # 进球+助攻比 xG 噪声大，收缩得更多
+  use_api_football_injuries: false  # API-Football 免费档只开放 2022–2024 赛季，本赛季拿不到；有付费档再打开
+  # 英冠缺少个人数据时，按 AI 给出的角色等级使用的默认影响
+  role_defaults:
+    attack:  {key: 0.06, regular: 0.03, rotation: 0.01, fringe: 0.0, unknown: 0.015}
+    defence: {key: 0.03, regular: 0.015, rotation: 0.005, fringe: 0.0, unknown: 0.008}
+    gk_first_choice: 0.06
+
+# ---------------- 状态 / 赛程 ----------------
+form:
+  shrink_minutes: 900
+  rest_days_threshold: 4
+  short_rest_attack: -0.03
+  short_rest_opp_attack: 0.02
+  team_residual_enabled: false
+
+# ---------------- AI 读新闻 ----------------
+news:
+  lookback_days: 7
+  max_articles_per_team: 8
+  fetch_full_text: false      # 是否抓取原文全文（注意各站使用条款）
+  # 按场搜新闻的联赛（英冠没有免费的结构化伤病数据）：Bing 新闻 RSS 搜
+  # “主队 vs 客队 team news”和两队各自的伤病新闻，每队取最相关的几篇并抓正文
+  match_search_leagues: [ELC]
+  max_articles_per_match_team: 4
+  match_fetch_full_text: true  # 按场搜到的文章抓正文（每场最多 8 篇，带本工具的 User-Agent，抓不到就只用摘要）
+  google_news: true
+  rss_feeds:
+    - https://feeds.bbci.co.uk/sport/football/rss.xml
+    - https://www.skysports.com/rss/11095
+  guardian: true              # 需要 GUARDIAN_API_KEY
+  source_weights: {official: 1.0, reputable: 0.8, tabloid: 0.5, fan: 0.3, unknown: 0.5}
+  rumor_factor: 0.5
+  evidence_min_ratio: 0.85
+  event_effects:              # 球队事件 → (本队 λ, 对手 λ, 是否标记不确定)
+    rotation_expected: {attack: -0.04, opp_attack: 0.03, uncertain: false}
+    unrest:            {attack: -0.02, opp_attack: 0.02, uncertain: true}
+    financial:         {attack: -0.02, opp_attack: 0.02, uncertain: true}
+    manager_change:    {attack: 0.0,   opp_attack: 0.0,  uncertain: true}
+    motivation:        {attack: 0.02,  opp_attack: -0.02, uncertain: false}
+    weather:           {attack: -0.03, opp_attack: -0.03, uncertain: false}
+    other:             {attack: 0.0,   opp_attack: 0.0,  uncertain: false}
+  magnitude_scale: {small: 0.5, medium: 1.0, large: 1.5}
+
+llm:
+  # zhipu（标准 API Key）/ zhipu_coding（编程套餐 Key + 专用地址）/ siliconflow / gemini / groq / openrouter / ollama
+  # .env 里的 LLM_PROVIDER 优先
+  provider: zhipu
+  # 智谱默认 glm-5.3-flash，思考开启、reasoning_effort=max、temperature 1、top_p 0.95（官方推荐值）。
+  # 需要覆盖时再填：temperature / top_p / extra_body
+  json_mode: true
+  timeout: 600                # 思考等级 max 时单次可能要几分钟
+  max_tokens: 32768           # 思考内容也计入输出预算，要留足
+  concurrency: 2              # 同时处理几篇新闻
+  max_retries: 2
+
+# ---------------- 市场融合 ----------------
+market:
+  odds_regions: eu
+  odds_markets: h2h,totals
+  bookmakers: pinnacle
+  devig_method: power         # power / multiplicative / shin
+  # 模型权重 w（1 = 完全按自己的模型定价，0 = 完全按庄家价）。
+  # 2026-12-08 用户决定：完全按自己的模型计算，Pinnacle 赔率照常获取，只作参考和标注，不参与计算。
+  #（此前按 E4 回测设为 0：2023-08 至 2026-12 英超、英冠的最优 w 都是 0。）
+  blend_weight_model: {EPL: 1.0, ELC: 1.0}
+  max_snapshot_age_hours: 12  # 赔率快照太旧就不用
+
+# ---------------- 下注 ----------------
+betting:
+  bankroll: 1000              # USDC（pUSD）
+  taker_fee_rate: 0.05        # 体育类 taker 手续费率
+  min_edge:                   # 最小边际（概率点）
+    moneyline: 0.025
+    totals: 0.025
+    spreads: 0.030
+    both_teams_to_score: 0.030
+    team_totals: 0.040
+  no_market_extra_edge: 0.010
+  uncertainty_extra_edge: 0.015
+  min_ev: 0.04
+  price_range: [0.05, 0.95]   # 只交易中间价在这个区间内的代币（长赔率端模型最不可靠）
+  max_model_gap: 0.20         # 模型与盘口中间价相差超过 20 个点：多半是数据、映射或模型出错，只提示不下单
+  require_bookmaker: false    # 模型定价时不要求有庄家赔率才交易
+  flag_gap_vs_book: [0.05, 0.10]  # 模型与 Pinnacle 参考概率相差 ≥ 5 个点标 ⚠，≥ 10 个点标 ⚠⚠
+  max_spread: 0.10            # 买卖价差超过 10 个点、或只有一边报价的盘口不交易
+  kelly_fraction: 0.25
+  max_bet_frac: 0.02
+  max_match_frac: 0.03
+  max_day_frac: 0.10
+  max_book_share: 0.30        # 单笔不超过价位深度的 30%
+  drawdown_stop: 0.20
+  min_order_usd: 2
+  order_mode: maker           # maker（post-only 挂单）/ taker
+  cancel_before_kickoff_min: 2
+  scan_hours_ahead: 72
+  max_open_frac: 0.25         # 所有未结算订单（已成交 + 挂单）的敞口上限
+  live_bankroll: 1000         # live 资金，与 paper 分开计算；还会受钱包余额限制
+  max_hours_before_kickoff: 24  # 更早的比赛只出报告、不下单
+  min_team_matches: 5         # 两队在评分窗口里都至少有这么多场才下单（核实过的升降级球队除外）
+  # 纸面挂单成交规则（v1.2 起 trade）：trade（按 Polymarket 公开成交记录判定）/ through（价格历史穿过挂单价，v1.1）/
+  # touch（碰到即算）。v1.1 用中间价判成交，买盘撤走也会拉低中间价，产生过假成交。
+  paper_fill_rule: trade
+  trade_lock_stale_min: 10    # 交易锁过期时间（持锁进程已退出时立即接管）
+  live_gate:                  # 实盘闸门：不满足就不下 live 新单
+    enabled: true
+    min_bets: 300             # 纸面已结算、有成交的注数（同一比赛同一代币算一注）
+    min_clv_lower: 0.0        # CLV 均值的 95% 区间下限必须高于它
+
+# ---------------- 运维（不进任何配置哈希；D 段冻结之外，2026-12-14 起）----------------
+ops:
+  # The Odds API 护栏：上次记录的剩余额度 ≤ odds_reserve 就不取；某联赛最新快照不到 odds_min_age_min 分钟就不取这个联赛。
+  # 2026-12-14 规则：每批比赛开球前 2 小时（单独跑 engpoly odds）和开球前 1 小时（开球前时段开头）各取一次，
+  # 所以最小间隔用 30 分钟（360 会把第二次挡掉）。剩余额度记在 data/odds_quota.json；
+  # 记录超过 odds_quota_recheck_h 小时时，用不耗额度的 /sports 接口刷新一次再判断。
+  odds_reserve: 10
+  odds_min_age_min: 30
+  odds_quota_recheck_h: 24
+  # 候选方案的并行记录（A11，只报告、不进 Holm，写 shadow_candidates 表）：纸面时段里冻结的影子记录之后跑，
+  # 离下一个收盘时刻不足 2 分钟就跳过。2026-12-14 实测（数据副本、热缓存）：有新比赛的一轮最长 4.5 秒
+  # （10 场 + 当期第一次拟合英超静态候选），中位数 0.24 秒，没有新比赛的一轮 0.01 秒，所以默认打开。
+  shadow_candidates: true
+
+# 对不上也不告警的队名（A8）：休息天数要查欧冠赛果，欧冠对手的名字对不上很正常，每个时段会刷 31 条警告，
+# 把真正要处理的队名问题淹没。只影响日志，解析结果不变。写原文，或 "re:" 开头的正则（大小写不敏感）。
+team_ignore_unmatched:
+  - Villarreal CF
+  - Viking FK
+  - Sabah FK
+  - Feyenoord Rotterdam
+  - Sporting Clube de Portugal
+  - SSC Napoli
+  - SK Slavia Praha
+  - RB Leipzig
+  - Paris Saint-Germain FC
+  - PAE AEK
+  - Galatasaray SK
+  - FC Bayern München
+  - FC Barcelona
+  - Club Brugge KV
+  - AS Roma
+  - ŠK Slovan Bratislava
+  - Real Betis Balompié
+  - FK Shakhtar Donetsk
+  - Como 1907
+  - VfB Stuttgart
+  - Real Madrid CF
+  - Racing Club de Lens
+  - PSV
+  - Lille OSC
+  - LASK Linz
+  - Fenerbahçe SK
+  - FK Bodø/Glimt
+  - FC Porto
+  - FC Internazionale Milano
+  - Club Atlético de Madrid
+  - Borussia Dortmund

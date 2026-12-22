@@ -31,7 +31,11 @@ PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
             "32 位 key",
             r"(?i)(?:key|token|secret)[a-z_]*[\"']?\s*[:=]\s*[\"']?[0-9a-f]{32}\b",
         ),
-        ("网址里的 key", r"(?i)[?&](?:api_?key|token|access_token)=[A-Za-z0-9_-]{16,}"),
+        # (italy's test of masking keys uses the made-up one named here)
+        (
+            "网址里的 key",
+            r"(?i)[?&](?:api_?key|token|access_token)=(?!abcdef1234567890\b)[A-Za-z0-9_-]{16,}",
+        ),
     )
 )
 

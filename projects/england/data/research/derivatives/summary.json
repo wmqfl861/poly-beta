@@ -1,0 +1,19 @@
+{
+ "tokens_raw": 7421,
+ "tokens_panel": 7027,
+ "games_matched": {
+  "ELC": 604,
+  "EPL": 424
+ },
+ "games_unmatched": {
+  "ELC": 35,
+  "EPL": 12
+ },
+ "resolved_mismatch_excluded": 26,
+ "resolved_missing": 0,
+ "late_fit_games_with_6h_price": {
+  "ELC": 128,
+  "EPL": 36
+ },
+ "candidates": []
+}

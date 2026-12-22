@@ -32,7 +32,9 @@ WALLET_NAMES: tuple[str, ...] = (
     "POLY_CLOB_PASSPHRASE",
     "POLY_FUNDER",  # germany
     "POLYMARKET_PRIVATE_KEY",  # england, spain, france
+    "SIGNER_PRIVATE_KEY",  # england's other name for it
     "POLYMARKET_WALLET_ADDRESS",  # england
+    "POLYMARKET_FUNDER",  # spain
     "ENGPOLY_LIVE",  # england's own switch
 )
 

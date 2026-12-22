@@ -63,6 +63,10 @@ def project_root(base: Path, project: Project) -> Path:
 
 def wanted(relative: PurePosixPath, project: Project) -> bool:
     parts, name = relative.parts, relative.name
+    path = relative.as_posix()
+    # The repository has one .gitignore; a project's own "data/" would hide its source.
+    if name == ".gitignore" or any(fnmatch.fnmatchcase(path, k) for k in project.leave):
+        return False
     if _SKIP_DIRS & set(parts) or any(p.endswith(".egg-info") for p in parts):
         return False
     if name == ".env" or (name.startswith(".env.") and name != ".env.example"):
@@ -70,7 +74,7 @@ def wanted(relative: PurePosixPath, project: Project) -> bool:
     if name.endswith(_SKIP_SUFFIXES) or parts == ("config.yaml",):
         return False
     if parts[0] in _SKIP_TOP:
-        return any(fnmatch.fnmatchcase(relative.as_posix(), k) for k in project.keep)
+        return any(fnmatch.fnmatchcase(path, k) for k in project.keep)
     return True
 
 

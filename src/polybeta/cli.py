@@ -10,6 +10,7 @@
     poly verify [项目...]        核对各项目的代码和配置有没有变过（前向检验靠它们不变）；
                                  改动是有意的，就加 --update 重新登记
     poly import <项目> <zip>     把一个项目的代码包原样放进来，先查有没有 key
+    poly setup                   把现行前向检验用的设置放进各项目的 config.yaml（已有的不动）
     poly doctor                  检查 Python、依赖、.env 里配了哪些 key（只列名字）
 
 <项目> 是 nba、england、spain、germany、italy、france，也可以用联赛名，例如 epl、laliga、
@@ -25,6 +26,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -113,7 +115,15 @@ def run_project(
         return 4
     file_values = envmod.read_env_file(ROOT / ".env")
     file_values.pop("POLY_ALLOW_LIVE", None)
-    child_env = envmod.project_environment(project.key, environ, file_values, allow_live=allowed)
+    child_env = envmod.project_environment(
+        project.key, environ, file_values, allow_live=allowed, defaults=project.defaults
+    )
+    if project.settings and not (project.path / "config.yaml").exists():
+        print(
+            f"提醒：projects/{project.key}/config.yaml 还没有，会用程序内置的默认设置，"
+            "和现行前向检验的不一样。先运行 poly setup。",
+            file=sys.stderr,
+        )
     child_env["PYTHONPATH"] = _pythonpath(project, environ)
     child_env.setdefault("PYTHONIOENCODING", "utf-8")
     # A project's shell scripts call plain ``python``: make that this same Python, with
@@ -164,7 +174,7 @@ def run_tests(
         results[project.key] = 3
         if project.present:
             cmd = [*pytest, "--rootdir", str(project.path), project.tests, *extra]
-            env = dict(base_env, PYTHONPATH=_pythonpath(project, base_env))
+            env = {**project.defaults, **base_env, "PYTHONPATH": _pythonpath(project, base_env)}
             title = f"{project.key}（{project.name}）的测试"
             runs.append((project.key, title, cmd, project.path, env))
     jobs = min(jobs or min(os.cpu_count() or 1, 4), len(runs))
@@ -253,6 +263,20 @@ def bring_in(args: Sequence[str], *, out: TextIO) -> int:
     return 0
 
 
+def setup(*, out: TextIO) -> int:
+    """Put each project's current settings in its ``config.yaml``, never over one."""
+    for project in PROJECTS:
+        if not (project.settings and project.present):
+            continue
+        target = project.path / "config.yaml"
+        if target.exists():
+            print(f"{project.key}：已经有 config.yaml，没有动它", file=out)
+            continue
+        shutil.copyfile(ROOT / "settings" / f"{project.key}.yaml", target)
+        print(f"{project.key}：放好了 projects/{project.key}/config.yaml", file=out)
+    return 0
+
+
 def doctor(*, out: TextIO, environ: dict[str, str]) -> int:
     ok = sys.version_info >= (3, 11)
     print(f"Python {sys.version.split()[0]}：{'可以' if ok else '需要 3.11 或更高'}", file=out)
@@ -265,6 +289,8 @@ def doctor(*, out: TextIO, environ: dict[str, str]) -> int:
         difference = integrity.compare(project)
         if difference is None or difference:
             state += "；代码和登记的不一样（看 poly verify）"
+        if project.settings and not (project.path / "config.yaml").exists():
+            state += "；还没有 config.yaml（运行 poly setup）"
         if (project.path / ".env").exists():
             state += f"；projects/{project.key}/.env 还在，建议并到根目录的 .env"
         print(f"{project.key}：{state}", file=out)
@@ -314,6 +340,8 @@ def main(
         return verify(keys, out=out, update="--update" in args[1:])
     if args[0] == "import":
         return bring_in(args[1:], out=out)
+    if args[0] == "setup":
+        return setup(out=out)
     if args[0] == "doctor":
         return doctor(out=out, environ=environ)
     project = find(args[0])

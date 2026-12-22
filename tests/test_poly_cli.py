@@ -265,3 +265,34 @@ def test_every_present_project_keeps_its_tests():
     for p in PROJECTS:
         if p.present:
             assert (p.path / p.tests).is_dir(), p.key
+
+
+def test_registered_settings_are_defaults_only():
+    england = find("england")
+    given = dict(allow_live=False, defaults=england.defaults)
+    assert env.project_environment("england", {}, {}, **given)["LLM_MODEL"] == "glm-5.3-flash"
+    mine = env.project_environment("england", {"LLM_MODEL": "other"}, {}, **given)
+    assert mine["LLM_MODEL"] == "other"
+
+
+def test_setup_places_settings_once(monkeypatch, tmp_path):
+    monkeypatch.setattr(registry, "PROJECTS_DIR", tmp_path)
+    for p in PROJECTS:
+        marker = p.path / p.marker
+        marker.parent.mkdir(parents=True)
+        marker.touch()
+    (tmp_path / "spain/config.yaml").write_text("mine: 1\n", encoding="utf-8")
+    assert cli.main(["setup"], out=io.StringIO()) == 0
+    assert (tmp_path / "spain/config.yaml").read_text(encoding="utf-8") == "mine: 1\n"
+    for key in ("germany", "france"):
+        kept = (ROOT / "settings" / f"{key}.yaml").read_bytes()
+        assert (tmp_path / key / "config.yaml").read_bytes() == kept
+    assert not (tmp_path / "england/config.yaml").exists()
+
+
+def test_a_project_without_its_settings_warns(monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(registry, "PROJECTS_DIR", tmp_path)
+    (tmp_path / "spain").mkdir()
+    (tmp_path / "spain/main.py").touch()
+    cli.run_project(find("spain"), ["perf"], out=io.StringIO(), environ={}, runner=Recorder())
+    assert "poly setup" in capsys.readouterr().err

@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "engpoly"
+version = "0.1.0"
+description = "英超 / 英冠比分模型 + AI 新闻抽取 + Polymarket 下注工具"
+requires-python = ">=3.10"
+dependencies = [
+  "numpy>=1.26", "scipy>=1.11", "pandas>=2.1", "requests>=2.31", "pyyaml>=6.0",
+  "python-dotenv>=1.0", "pydantic>=2.5", "click>=8.1", "beautifulsoup4>=4.12", "lxml>=5.0",
+]
+
+[project.optional-dependencies]
+live = ["polymarket-client"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+engpoly = "engpoly.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["engpoly*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
