@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import subprocess
+import tarfile
 import zipfile
 from pathlib import Path
 
@@ -61,7 +62,7 @@ def tree(root: Path) -> dict[str, bytes]:
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file()}
 
 
-@pytest.mark.parametrize("top", ["ghost-poly/", ""])
+@pytest.mark.parametrize("top", ["ghost-poly/", "", "ghost_1a2b/project/"])
 def test_import_copies_code_unchanged_and_leaves_keys_and_data(ghost, tmp_path, top):
     out = io.StringIO()
     importer.bring_in(ghost, package(tmp_path, {**FILES, **LEFT_OUT}, top), out=out)
@@ -78,6 +79,32 @@ def test_import_refuses_a_package_with_a_key_and_writes_nothing(ghost, tmp_path,
         importer.bring_in(ghost, package(tmp_path, {**FILES, **extra}), out=io.StringIO())
     assert "ghostpoly/a.py 第 1 行" in str(refused.value)
     assert FAKE_KEY not in str(refused.value)
+    assert not ghost.path.exists()
+
+
+def test_import_leaves_what_lies_beside_the_code_and_says_so(ghost, tmp_path):
+    files = {f"project/{n}": d for n, d in FILES.items()} | {"forward_test/bets.csv": b"1\n"}
+    out = io.StringIO()
+    importer.bring_in(ghost, package(tmp_path, files), out=out)
+    assert tree(ghost.path) == FILES
+    assert "（代码目录之外）ghost-poly/forward_test/bets.csv" in out.getvalue()
+
+
+@pytest.mark.parametrize("kind", ["zip", "tar"])
+def test_import_finds_a_key_inside_an_archive(ghost, tmp_path, kind):
+    line = f"\nK = '{FAKE_KEY}'\n".encode()
+    buffer = io.BytesIO()
+    if kind == "zip":
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("old/a.py", line)
+    else:
+        with tarfile.open(fileobj=buffer, mode="w") as archive:
+            entry = tarfile.TarInfo("old/a.py")
+            entry.size = len(line)
+            archive.addfile(entry, io.BytesIO(line))
+    files = {**FILES, f"docs/old.{kind}": buffer.getvalue()}
+    with pytest.raises(importer.ImportRefused, match=rf"docs/old.{kind}!old/a.py 第 2 行"):
+        importer.bring_in(ghost, package(tmp_path, files), out=io.StringIO())
     assert not ghost.path.exists()
 
 

@@ -5,9 +5,12 @@ Reports the file, the line and the kind of thing found, never the value.
 
 from __future__ import annotations
 
+import io
 import re
+import tarfile
+import zipfile
 from pathlib import Path
-from typing import Iterable, Mapping, NamedTuple
+from typing import Iterable, Iterator, Mapping, NamedTuple
 
 PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     (name, re.compile(pattern))
@@ -52,20 +55,40 @@ def scan_text(path: str, text: str) -> list[Finding]:
     return found
 
 
+def _with_members(name: str, data: bytes, depth: int = 0) -> Iterator[tuple[str, bytes]]:
+    """The file itself, then every file inside it when it is a zip or a tar."""
+    yield name, data
+    if depth >= 3:
+        return
+    if name.endswith(".zip") and zipfile.is_zipfile(io.BytesIO(data)):
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            for entry in archive.infolist():
+                if not entry.is_dir():
+                    yield from _with_members(
+                        f"{name}!{entry.filename}", archive.read(entry), depth + 1
+                    )
+    elif name.endswith((".tar", ".tar.gz", ".tgz")):
+        with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+            for member in archive:
+                inside = archive.extractfile(member) if member.isfile() else None
+                if inside is not None:
+                    yield from _with_members(f"{name}!{member.name}", inside.read(), depth + 1)
+
+
 def scan_files(
     root: Path, paths: Iterable[Path], known: Mapping[str, str] | None = None
 ) -> list[Finding]:
     """Findings in ``paths``. ``known`` maps a key's name to its value: a file that
-    holds that very value is reported whatever it looks like, archives excepted."""
+    holds that very value is reported whatever it looks like. Archives are opened."""
     values = {n: v.encode() for n, v in (known or {}).items() if len(v) >= 12}
     found: list[Finding] = []
     for path in paths:
-        name = path.relative_to(root).as_posix()
-        data = path.read_bytes()
-        for key, value in values.items():
-            at = data.find(value)
-            if at >= 0:
-                found.append(Finding(name, data.count(b"\n", 0, at) + 1, f"{key} 的值"))
-        if len(data) <= _PATTERN_LIMIT and b"\0" not in data[:8192]:
-            found += scan_text(name, data.decode("utf-8", errors="replace"))
+        whole = path.relative_to(root).as_posix()
+        for name, data in _with_members(whole, path.read_bytes()):
+            for key, value in values.items():
+                at = data.find(value)
+                if at >= 0:
+                    found.append(Finding(name, data.count(b"\n", 0, at) + 1, f"{key} 的值"))
+            if len(data) <= _PATTERN_LIMIT and b"\0" not in data[:8192]:
+                found += scan_text(name, data.decode("utf-8", errors="replace"))
     return found

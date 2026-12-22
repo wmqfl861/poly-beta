@@ -50,10 +50,14 @@ def unpack(package: Path, target: Path) -> None:
 
 
 def project_root(base: Path, project: Project) -> Path:
-    """The directory of ``base`` that holds the project: itself, or one inside it."""
-    for candidate in (base, *sorted(p for p in base.iterdir() if p.is_dir())):
-        if (candidate / project.marker).exists():
-            return candidate
+    """The directory of ``base`` that holds the project: itself, or one up to two levels
+    down (a package may keep notes and ledgers beside the code). The shallowest wins."""
+    level = [base]
+    for _ in range(3):
+        for candidate in level:
+            if (candidate / project.marker).exists():
+                return candidate
+        level = sorted(p for d in level for p in d.iterdir() if p.is_dir() and not p.is_symlink())
     raise ImportRefused(f"没找到 {project.marker}，这不像是 {project.key} 的代码包")
 
 
@@ -102,7 +106,13 @@ def bring_in(
             target = project.path / path.relative_to(root)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, target)
-        left = [p.relative_to(root).as_posix() for p in files if p not in set(chosen)]
+        taken = set(chosen)
+        left = [p.relative_to(root).as_posix() for p in files if p not in taken]
+        left += [
+            f"（代码目录之外）{p.relative_to(base).as_posix()}"
+            for p in sorted(base.rglob("*"))
+            if p.is_file() and not p.is_relative_to(root)
+        ]
     integrity.write_manifest(project, source)
     print(f"{project.key}：放进了 {len(chosen)} 个文件，没带进来 {len(left)} 个", file=out)
     for name in left[:40]:
