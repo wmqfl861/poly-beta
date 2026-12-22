@@ -79,6 +79,7 @@ python -m nbapoly scan --db data/nbapoly.sqlite --totals-b   # 扫描时同时�
 python -m nbapoly scan --db data/nbapoly.sqlite --spreads-paper   # 同时记让分模拟盘：和 DraftKings 差 1 分以上就跟 DraftKings（每场只记一次）
 python -m nbapoly scan --db data/nbapoly.sqlite --players --with-players   # 同时记球员模型，和之前三条规则加入球员模型的并行版本（原规则照旧另记）
 scripts/routine_scan.sh 报告目录 备份目录 [--daily]   # 定时任务用：入库、更新本赛季的比赛摘要、扫描、备份（--daily 另外切五人段、补伤病报告）
+python scripts/void_calls.py --db data/nbapoly.sqlite --reason "为什么" [--dry-run]   # 作废还没开赛的比赛的模拟盘记录，再扫描就重新记（见 docs/results/paper.md）
 ```
 
 每一关的检验规则都在跑数据之前写进 `docs/preregistration/`，之后只追加不改动；实测结果写在 `docs/results/`。
@@ -399,6 +400,7 @@ src/nbapoly/
 scripts/
   market_check.py       用已结束的比赛核对 Polymarket 的盘口、价格和比分分布
   early_totals.py       用两个赛季的价格记录检验按模型方向买早盘总分行不行
+  void_calls.py         作废还没开赛的比赛的模拟盘记录（挪到作废表，不删），下一次扫描重新记
 tests/                  单元测试（全部离线）
 examples/               离线示例
 ```

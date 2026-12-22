@@ -61,7 +61,7 @@ PROJECTS: tuple[Project, ...] = (
         aliases=("nba-poly", "nbapoly", "basketball", "篮球"),
         entry=("-m", "nbapoly"),
         marker="src/nbapoly/__init__.py",
-        source="github.com/wmqfl861/nba-poly 分支 claude/updates @ 14c76bb（2026-12-16）",
+        source="github.com/wmqfl861/nba-poly 分支 claude/updates @ 14c76bb（2026-12-16），加上 PR 16 @ 273b665（2026-12-18，在 nba-poly 里还没合并）",
         shortcuts={
             "routine": ("bash", "scripts/routine_scan.sh"),
             "demo": ("python", "examples/offline_demo.py"),

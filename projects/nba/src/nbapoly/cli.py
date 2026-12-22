@@ -846,6 +846,13 @@ def _scan(
         morale_section = None
         if args.morale:
             morale_section = _morale_section(args, result, store, ZoneInfo(args.tz))
+        # The two models' bets of the games this scan recorded, as one recommendation
+        # per game (nbapoly.combined); read from what the rules have just recorded.
+        combined_section = None
+        if args.own and args.players and store is not None:
+            from . import combined
+
+            combined_section = combined.section(store, snap.taken_at, ZoneInfo(args.tz))
         changes = unseen = None
         if store is not None:
             changes = _changes(store, result, injuries, rotations, own=args.own)
@@ -893,6 +900,10 @@ def _scan(
 
         for section, name, count in with_players:
             text = add_paper_section(text, section, name, count)
+    if combined_section is not None:
+        from .combined import add_to_report as add_combined
+
+        text = add_combined(text, combined_section)
     if morale_section is not None:
         text = text.rstrip("\n") + "\n\n" + morale_section + "\n"
     print(text, file=out)
