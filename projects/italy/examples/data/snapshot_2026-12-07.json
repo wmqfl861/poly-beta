@@ -1,0 +1,1586 @@
+{
+ "note": "2026-12-07 约 04:10–04:20 UTC 抓取的真实价格：Pinnacle 来自 The Odds API，Polymarket 来自 Gamma API 的最优买卖价（只保留解析所需字段；token id 是占位符；意乙的手续费参数没有抓到，按默认 0.05；每场多加了一个“角球”附属赛事用来测试过滤）",
+ "odds_api": {
+  "serie_a": [
+   {
+    "home_team": "Venezia",
+    "away_team": "Sassuolo",
+    "commence_time": "2026-12-07T17:30:00Z",
+    "bookmakers": [
+     {
+      "key": "pinnacle",
+      "markets": [
+       {
+        "key": "h2h",
+        "outcomes": [
+         {
+          "name": "Venezia",
+          "price": 2.31
+         },
+         {
+          "name": "Sassuolo",
+          "price": 3.26
+         },
+         {
+          "name": "Draw",
+          "price": 3.43
+         }
+        ]
+       },
+       {
+        "key": "totals",
+        "outcomes": [
+         {
+          "name": "Over",
+          "price": 2.14,
+          "point": 2.75
+         },
+         {
+          "name": "Under",
+          "price": 1.78,
+          "point": 2.75
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "home_team": "Fiorentina",
+    "away_team": "Cagliari",
+    "commence_time": "2026-12-07T19:45:00Z",
+    "bookmakers": [
+     {
+      "key": "pinnacle",
+      "markets": [
+       {
+        "key": "h2h",
+        "outcomes": [
+         {
+          "name": "Fiorentina",
+          "price": 1.72
+         },
+         {
+          "name": "Cagliari",
+          "price": 4.9
+         },
+         {
+          "name": "Draw",
+          "price": 4.01
+         }
+        ]
+       },
+       {
+        "key": "totals",
+        "outcomes": [
+         {
+          "name": "Over",
+          "price": 1.99,
+          "point": 2.75
+         },
+         {
+          "name": "Under",
+          "price": 1.9,
+          "point": 2.75
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "serie_b": [
+   {
+    "home_team": "Benevento",
+    "away_team": "Padova",
+    "commence_time": "2026-12-08T11:30:00Z",
+    "bookmakers": [
+     {
+      "key": "pinnacle",
+      "markets": [
+       {
+        "key": "h2h",
+        "outcomes": [
+         {
+          "name": "Benevento",
+          "price": 1.46
+         },
+         {
+          "name": "Padova",
+          "price": 6.67
+         },
+         {
+          "name": "Draw",
+          "price": 4.56
+         }
+        ]
+       },
+       {
+        "key": "totals",
+        "outcomes": [
+         {
+          "name": "Over",
+          "price": 1.93,
+          "point": 2.75
+         },
+         {
+          "name": "Under",
+          "price": 1.92,
+          "point": 2.75
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "home_team": "Sampdoria",
+    "away_team": "Modena",
+    "commence_time": "2026-12-08T18:30:00Z",
+    "bookmakers": [
+     {
+      "key": "pinnacle",
+      "markets": [
+       {
+        "key": "h2h",
+        "outcomes": [
+         {
+          "name": "Sampdoria",
+          "price": 3.09
+         },
+         {
+          "name": "Modena",
+          "price": 2.36
+         },
+         {
+          "name": "Draw",
+          "price": 3.34
+         }
+        ]
+       },
+       {
+        "key": "totals",
+        "outcomes": [
+         {
+          "name": "Over",
+          "price": 2.0,
+          "point": 2.5
+         },
+         {
+          "name": "Under",
+          "price": 1.84,
+          "point": 2.5
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "polymarket": {
+  "serie_a": [
+   {
+    "title": "Venezia FC vs. US Sassuolo Calcio",
+    "slug": "sea-ven-sas-2026-12-07",
+    "markets": [
+     {
+      "question": "Will Venezia FC win on 2026-12-07?",
+      "sportsMarketType": "moneyline",
+      "outcomes": "[\"Yes\", \"No\"]",
+      "clobTokenIds": "[\"ven-sas-mlh-0\", \"ven-sas-mlh-1\"]",
+      "bestBid": 0.42,
+      "bestAsk": 0.43,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": true,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "gameStartTime": "2026-12-07 17:30:00+00",
+      "marketMetadata": "{\"opticOddsSelectionLine\": \"home\"}"
+     },
+     {
+      "question": "Will Venezia FC vs. US Sassuolo Calcio end in a draw?",
+      "sportsMarketType": "moneyline",
+      "outcomes": "[\"Yes\", \"No\"]",
+      "clobTokenIds": "[\"ven-sas-mld-0\", \"ven-sas-mld-1\"]",
+      "bestBid": 0.28,
+      "bestAsk": 0.29,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": true,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "gameStartTime": "2026-12-07 17:30:00+00",
+      "marketMetadata": "{\"opticOddsSelectionLine\": \"draw\"}"
+     },
+     {
+      "question": "Will US Sassuolo Calcio win on 2026-12-07?",
+      "sportsMarketType": "moneyline",
+      "outcomes": "[\"Yes\", \"No\"]",
+      "clobTokenIds": "[\"ven-sas-mla-0\", \"ven-sas-mla-1\"]",
+      "bestBid": 0.29,
+      "bestAsk": 0.3,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": true,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "gameStartTime": "2026-12-07 17:30:00+00",
+      "marketMetadata": "{\"opticOddsSelectionLine\": \"away\"}"
+     }
+    ]
+   },
+   {
+    "title": "Venezia FC vs. US Sassuolo Calcio - More Markets",
+    "slug": "sea-ven-sas-2026-12-07-more-markets",
+    "markets": [
+     {
+      "question": "Spread: Venezia FC (-1.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Venezia FC\", \"US Sassuolo Calcio\"]",
+      "clobTokenIds": "[\"ven-sas-sp-Ven-1.5-0\", \"ven-sas-sp-Ven-1.5-1\"]",
+      "bestBid": 0.2,
+      "bestAsk": 0.21,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": -1.5
+     },
+     {
+      "question": "Spread: US Sassuolo Calcio (-1.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"US Sassuolo Calcio\", \"Venezia FC\"]",
+      "clobTokenIds": "[\"ven-sas-sp-US -1.5-0\", \"ven-sas-sp-US -1.5-1\"]",
+      "bestBid": 0.11,
+      "bestAsk": 0.12,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": -1.5
+     },
+     {
+      "question": "Spread: Venezia FC (-2.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Venezia FC\", \"US Sassuolo Calcio\"]",
+      "clobTokenIds": "[\"ven-sas-sp-Ven-2.5-0\", \"ven-sas-sp-Ven-2.5-1\"]",
+      "bestBid": 0.07,
+      "bestAsk": 0.09,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": -2.5
+     },
+     {
+      "question": "Spread: US Sassuolo Calcio (-2.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"US Sassuolo Calcio\", \"Venezia FC\"]",
+      "clobTokenIds": "[\"ven-sas-sp-US -2.5-0\", \"ven-sas-sp-US -2.5-1\"]",
+      "bestBid": 0.037,
+      "bestAsk": 0.04,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": -2.5
+     },
+     {
+      "question": "Spread: Venezia FC (-3.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Venezia FC\", \"US Sassuolo Calcio\"]",
+      "clobTokenIds": "[\"ven-sas-sp-Ven-3.5-0\", \"ven-sas-sp-Ven-3.5-1\"]",
+      "bestBid": 0.023,
+      "bestAsk": 0.029,
+      "orderPriceMinTickSize": 0.001,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": -3.5
+     },
+     {
+      "question": "Spread: US Sassuolo Calcio (-3.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"US Sassuolo Calcio\", \"Venezia FC\"]",
+      "clobTokenIds": "[\"ven-sas-sp-US -3.5-0\", \"ven-sas-sp-US -3.5-1\"]",
+      "bestBid": 0.006,
+      "bestAsk": 0.013,
+      "orderPriceMinTickSize": 0.001,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": -3.5
+     },
+     {
+      "question": "Venezia FC vs. US Sassuolo Calcio: O/U 0.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ven-sas-tot0.5-0\", \"ven-sas-tot0.5-1\"]",
+      "bestBid": 0.93,
+      "bestAsk": 0.94,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 0.5
+     },
+     {
+      "question": "Venezia FC vs. US Sassuolo Calcio: O/U 1.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ven-sas-tot1.5-0\", \"ven-sas-tot1.5-1\"]",
+      "bestBid": 0.76,
+      "bestAsk": 0.77,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 1.5
+     },
+     {
+      "question": "Venezia FC vs. US Sassuolo Calcio: O/U 2.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ven-sas-tot2.5-0\", \"ven-sas-tot2.5-1\"]",
+      "bestBid": 0.51,
+      "bestAsk": 0.52,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 2.5
+     },
+     {
+      "question": "Venezia FC vs. US Sassuolo Calcio: O/U 3.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ven-sas-tot3.5-0\", \"ven-sas-tot3.5-1\"]",
+      "bestBid": 0.29,
+      "bestAsk": 0.3,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 3.5
+     },
+     {
+      "question": "Venezia FC vs. US Sassuolo Calcio: O/U 4.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ven-sas-tot4.5-0\", \"ven-sas-tot4.5-1\"]",
+      "bestBid": 0.13,
+      "bestAsk": 0.14,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 4.5
+     },
+     {
+      "question": "Venezia FC vs. US Sassuolo Calcio: O/U 5.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ven-sas-tot5.5-0\", \"ven-sas-tot5.5-1\"]",
+      "bestBid": 0.06,
+      "bestAsk": 0.07,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 5.5
+     },
+     {
+      "question": "Venezia FC vs. US Sassuolo Calcio: Both Teams to Score",
+      "sportsMarketType": "both_teams_to_score",
+      "outcomes": "[\"Yes\", \"No\"]",
+      "clobTokenIds": "[\"ven-sas-btts-0\", \"ven-sas-btts-1\"]",
+      "bestBid": 0.56,
+      "bestAsk": 0.58,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}"
+     },
+     {
+      "question": "Venezia FC vs. US Sassuolo Calcio: Venezia FC O/U 0.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ven-sas-tt-Ven0.5-0\", \"ven-sas-tt-Ven0.5-1\"]",
+      "bestBid": 0.77,
+      "bestAsk": 0.8,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 0.5
+     },
+     {
+      "question": "Venezia FC vs. US Sassuolo Calcio: Venezia FC O/U 1.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ven-sas-tt-Ven1.5-0\", \"ven-sas-tt-Ven1.5-1\"]",
+      "bestBid": 0.43,
+      "bestAsk": 0.46,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 1.5
+     },
+     {
+      "question": "Venezia FC vs. US Sassuolo Calcio: Venezia FC O/U 2.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ven-sas-tt-Ven2.5-0\", \"ven-sas-tt-Ven2.5-1\"]",
+      "bestBid": 0.18,
+      "bestAsk": 0.21,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 2.5
+     },
+     {
+      "question": "Venezia FC vs. US Sassuolo Calcio: US Sassuolo Calcio O/U 0.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ven-sas-tt-US 0.5-0\", \"ven-sas-tt-US 0.5-1\"]",
+      "bestBid": 0.7,
+      "bestAsk": 0.73,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 0.5
+     },
+     {
+      "question": "Venezia FC vs. US Sassuolo Calcio: US Sassuolo Calcio O/U 1.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ven-sas-tt-US 1.5-0\", \"ven-sas-tt-US 1.5-1\"]",
+      "bestBid": 0.34,
+      "bestAsk": 0.36,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 1.5
+     },
+     {
+      "question": "Venezia FC vs. US Sassuolo Calcio: US Sassuolo Calcio O/U 2.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ven-sas-tt-US 2.5-0\", \"ven-sas-tt-US 2.5-1\"]",
+      "bestBid": 0.12,
+      "bestAsk": 0.14,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 2.5
+     },
+     {
+      "question": "Venezia FC vs. US Sassuolo Calcio: Both Teams to Score in First Half",
+      "sportsMarketType": "both_teams_to_score_first_half",
+      "outcomes": "[\"Yes\", \"No\"]",
+      "clobTokenIds": "[\"ven-sas-x0-0\", \"ven-sas-x0-1\"]",
+      "bestBid": 0.2,
+      "bestAsk": 0.23,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}"
+     },
+     {
+      "question": "Venezia FC vs. US Sassuolo Calcio: 1st Half O/U 0.5",
+      "sportsMarketType": "first_half_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ven-sas-x1-0\", \"ven-sas-x1-1\"]",
+      "bestBid": 0.7,
+      "bestAsk": 0.71,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 0.5
+     },
+     {
+      "question": "Venezia FC vs. US Sassuolo Calcio: Venezia FC 1st Half O/U 0.5",
+      "sportsMarketType": "soccer_first_half_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ven-sas-x2-0\", \"ven-sas-x2-1\"]",
+      "bestBid": 0.48,
+      "bestAsk": 0.51,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 0.5
+     }
+    ]
+   },
+   {
+    "title": "ACF Fiorentina vs. Cagliari Calcio",
+    "slug": "sea-fio-cag-2026-12-07",
+    "markets": [
+     {
+      "question": "Will ACF Fiorentina win on 2026-12-07?",
+      "sportsMarketType": "moneyline",
+      "outcomes": "[\"Yes\", \"No\"]",
+      "clobTokenIds": "[\"fio-cag-mlh-0\", \"fio-cag-mlh-1\"]",
+      "bestBid": 0.56,
+      "bestAsk": 0.57,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": true,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "gameStartTime": "2026-12-07 19:45:00+00",
+      "marketMetadata": "{\"opticOddsSelectionLine\": \"home\"}"
+     },
+     {
+      "question": "Will ACF Fiorentina vs. Cagliari Calcio end in a draw?",
+      "sportsMarketType": "moneyline",
+      "outcomes": "[\"Yes\", \"No\"]",
+      "clobTokenIds": "[\"fio-cag-mld-0\", \"fio-cag-mld-1\"]",
+      "bestBid": 0.24,
+      "bestAsk": 0.25,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": true,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "gameStartTime": "2026-12-07 19:45:00+00",
+      "marketMetadata": "{\"opticOddsSelectionLine\": \"draw\"}"
+     },
+     {
+      "question": "Will Cagliari Calcio win on 2026-12-07?",
+      "sportsMarketType": "moneyline",
+      "outcomes": "[\"Yes\", \"No\"]",
+      "clobTokenIds": "[\"fio-cag-mla-0\", \"fio-cag-mla-1\"]",
+      "bestBid": 0.18,
+      "bestAsk": 0.19,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": true,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "gameStartTime": "2026-12-07 19:45:00+00",
+      "marketMetadata": "{\"opticOddsSelectionLine\": \"away\"}"
+     }
+    ]
+   },
+   {
+    "title": "ACF Fiorentina vs. Cagliari Calcio - More Markets",
+    "slug": "sea-fio-cag-2026-12-07-more-markets",
+    "markets": [
+     {
+      "question": "Spread: ACF Fiorentina (-1.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"ACF Fiorentina\", \"Cagliari Calcio\"]",
+      "clobTokenIds": "[\"fio-cag-sp-ACF-1.5-0\", \"fio-cag-sp-ACF-1.5-1\"]",
+      "bestBid": 0.32,
+      "bestAsk": 0.33,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": -1.5
+     },
+     {
+      "question": "Spread: Cagliari Calcio (-1.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Cagliari Calcio\", \"ACF Fiorentina\"]",
+      "clobTokenIds": "[\"fio-cag-sp-Cag-1.5-0\", \"fio-cag-sp-Cag-1.5-1\"]",
+      "bestBid": 0.06,
+      "bestAsk": 0.07,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": -1.5
+     },
+     {
+      "question": "Spread: ACF Fiorentina (-2.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"ACF Fiorentina\", \"Cagliari Calcio\"]",
+      "clobTokenIds": "[\"fio-cag-sp-ACF-2.5-0\", \"fio-cag-sp-ACF-2.5-1\"]",
+      "bestBid": 0.14,
+      "bestAsk": 0.15,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": -2.5
+     },
+     {
+      "question": "Spread: Cagliari Calcio (-2.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Cagliari Calcio\", \"ACF Fiorentina\"]",
+      "clobTokenIds": "[\"fio-cag-sp-Cag-2.5-0\", \"fio-cag-sp-Cag-2.5-1\"]",
+      "bestBid": 0.015,
+      "bestAsk": 0.019,
+      "orderPriceMinTickSize": 0.001,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": -2.5
+     },
+     {
+      "question": "Spread: ACF Fiorentina (-3.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"ACF Fiorentina\", \"Cagliari Calcio\"]",
+      "clobTokenIds": "[\"fio-cag-sp-ACF-3.5-0\", \"fio-cag-sp-ACF-3.5-1\"]",
+      "bestBid": 0.05,
+      "bestAsk": 0.06,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": -3.5
+     },
+     {
+      "question": "Spread: Cagliari Calcio (-3.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Cagliari Calcio\", \"ACF Fiorentina\"]",
+      "clobTokenIds": "[\"fio-cag-sp-Cag-3.5-0\", \"fio-cag-sp-Cag-3.5-1\"]",
+      "bestBid": 0.001,
+      "bestAsk": 0.01,
+      "orderPriceMinTickSize": 0.001,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": -3.5
+     },
+     {
+      "question": "ACF Fiorentina vs. Cagliari Calcio: O/U 0.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"fio-cag-tot0.5-0\", \"fio-cag-tot0.5-1\"]",
+      "bestBid": 0.94,
+      "bestAsk": 0.95,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 0.5
+     },
+     {
+      "question": "ACF Fiorentina vs. Cagliari Calcio: O/U 1.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"fio-cag-tot1.5-0\", \"fio-cag-tot1.5-1\"]",
+      "bestBid": 0.78,
+      "bestAsk": 0.79,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 1.5
+     },
+     {
+      "question": "ACF Fiorentina vs. Cagliari Calcio: O/U 2.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"fio-cag-tot2.5-0\", \"fio-cag-tot2.5-1\"]",
+      "bestBid": 0.54,
+      "bestAsk": 0.55,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 2.5
+     },
+     {
+      "question": "ACF Fiorentina vs. Cagliari Calcio: O/U 3.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"fio-cag-tot3.5-0\", \"fio-cag-tot3.5-1\"]",
+      "bestBid": 0.32,
+      "bestAsk": 0.33,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 3.5
+     },
+     {
+      "question": "ACF Fiorentina vs. Cagliari Calcio: O/U 4.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"fio-cag-tot4.5-0\", \"fio-cag-tot4.5-1\"]",
+      "bestBid": 0.16,
+      "bestAsk": 0.17,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 4.5
+     },
+     {
+      "question": "ACF Fiorentina vs. Cagliari Calcio: O/U 5.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"fio-cag-tot5.5-0\", \"fio-cag-tot5.5-1\"]",
+      "bestBid": 0.06,
+      "bestAsk": 0.08,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 5.5
+     },
+     {
+      "question": "ACF Fiorentina vs. Cagliari Calcio: O/U 6.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"fio-cag-tot6.5-0\", \"fio-cag-tot6.5-1\"]",
+      "bestBid": 0.021,
+      "bestAsk": 0.029,
+      "orderPriceMinTickSize": 0.001,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 6.5
+     },
+     {
+      "question": "ACF Fiorentina vs. Cagliari Calcio: Both Teams to Score",
+      "sportsMarketType": "both_teams_to_score",
+      "outcomes": "[\"Yes\", \"No\"]",
+      "clobTokenIds": "[\"fio-cag-btts-0\", \"fio-cag-btts-1\"]",
+      "bestBid": 0.55,
+      "bestAsk": 0.56,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}"
+     },
+     {
+      "question": "ACF Fiorentina vs. Cagliari Calcio: ACF Fiorentina O/U 0.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"fio-cag-tt-ACF0.5-0\", \"fio-cag-tt-ACF0.5-1\"]",
+      "bestBid": 0.83,
+      "bestAsk": 0.86,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 0.5
+     },
+     {
+      "question": "ACF Fiorentina vs. Cagliari Calcio: ACF Fiorentina O/U 1.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"fio-cag-tt-ACF1.5-0\", \"fio-cag-tt-ACF1.5-1\"]",
+      "bestBid": 0.54,
+      "bestAsk": 0.57,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 1.5
+     },
+     {
+      "question": "ACF Fiorentina vs. Cagliari Calcio: ACF Fiorentina O/U 2.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"fio-cag-tt-ACF2.5-0\", \"fio-cag-tt-ACF2.5-1\"]",
+      "bestBid": 0.27,
+      "bestAsk": 0.29,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 2.5
+     },
+     {
+      "question": "ACF Fiorentina vs. Cagliari Calcio: Cagliari Calcio O/U 0.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"fio-cag-tt-Cag0.5-0\", \"fio-cag-tt-Cag0.5-1\"]",
+      "bestBid": 0.63,
+      "bestAsk": 0.65,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 0.5
+     },
+     {
+      "question": "ACF Fiorentina vs. Cagliari Calcio: Cagliari Calcio O/U 1.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"fio-cag-tt-Cag1.5-0\", \"fio-cag-tt-Cag1.5-1\"]",
+      "bestBid": 0.25,
+      "bestAsk": 0.28,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 1.5
+     },
+     {
+      "question": "ACF Fiorentina vs. Cagliari Calcio: Cagliari Calcio O/U 2.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"fio-cag-tt-Cag2.5-0\", \"fio-cag-tt-Cag2.5-1\"]",
+      "bestBid": 0.07,
+      "bestAsk": 0.08,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 2.5
+     },
+     {
+      "question": "1st Half Spread: ACF Fiorentina (-1.5)",
+      "sportsMarketType": "first_half_spreads",
+      "outcomes": "[\"ACF Fiorentina\", \"Cagliari Calcio\"]",
+      "clobTokenIds": "[\"fio-cag-x0-0\", \"fio-cag-x0-1\"]",
+      "bestBid": 0.13,
+      "bestAsk": 0.16,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": -1.5
+     }
+    ]
+   },
+   {
+    "title": "Venezia FC vs. US Sassuolo Calcio - Total Corners",
+    "slug": "sea-ven-sas-2026-12-07-total-corners",
+    "markets": [
+     {
+      "question": "Venezia FC vs. US Sassuolo Calcio: Total Corners O/U 9.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ven-sas-corners-0\", \"ven-sas-corners-1\"]",
+      "bestBid": 0.47,
+      "bestAsk": 0.5,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 9.5
+     }
+    ]
+   },
+   {
+    "title": "ACF Fiorentina vs. Cagliari Calcio - Total Corners",
+    "slug": "sea-fio-cag-2026-12-07-total-corners",
+    "markets": [
+     {
+      "question": "ACF Fiorentina vs. Cagliari Calcio: Total Corners O/U 9.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"fio-cag-corners-0\", \"fio-cag-corners-1\"]",
+      "bestBid": 0.47,
+      "bestAsk": 0.5,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "feeSchedule": "{\"exponent\": 1, \"rate\": 0.05, \"takerOnly\": true, \"rebateRate\": 0.15}",
+      "line": 9.5
+     }
+    ]
+   }
+  ],
+  "serie_b": [
+   {
+    "title": "Benevento Calcio vs. Calcio Padova",
+    "slug": "itsb-ben-pad-2026-12-08",
+    "markets": [
+     {
+      "question": "Will Benevento Calcio win on 2026-12-08?",
+      "sportsMarketType": "moneyline",
+      "outcomes": "[\"Yes\", \"No\"]",
+      "clobTokenIds": "[\"ben-pad-mlh-0\", \"ben-pad-mlh-1\"]",
+      "bestBid": 0.66,
+      "bestAsk": 0.68,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": true,
+      "gameStartTime": "2026-12-08 11:30:00+00",
+      "marketMetadata": "{\"opticOddsSelectionLine\": \"home\"}"
+     },
+     {
+      "question": "Will Benevento Calcio vs. Calcio Padova end in a draw?",
+      "sportsMarketType": "moneyline",
+      "outcomes": "[\"Yes\", \"No\"]",
+      "clobTokenIds": "[\"ben-pad-mld-0\", \"ben-pad-mld-1\"]",
+      "bestBid": 0.19,
+      "bestAsk": 0.22,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": true,
+      "gameStartTime": "2026-12-08 11:30:00+00",
+      "marketMetadata": "{\"opticOddsSelectionLine\": \"draw\"}"
+     },
+     {
+      "question": "Will Calcio Padova win on 2026-12-08?",
+      "sportsMarketType": "moneyline",
+      "outcomes": "[\"Yes\", \"No\"]",
+      "clobTokenIds": "[\"ben-pad-mla-0\", \"ben-pad-mla-1\"]",
+      "bestBid": 0.11,
+      "bestAsk": 0.14,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": true,
+      "gameStartTime": "2026-12-08 11:30:00+00",
+      "marketMetadata": "{\"opticOddsSelectionLine\": \"away\"}"
+     }
+    ]
+   },
+   {
+    "title": "Benevento Calcio vs. Calcio Padova - More Markets",
+    "slug": "itsb-ben-pad-2026-12-08-more-markets",
+    "markets": [
+     {
+      "question": "Spread: Benevento Calcio (-1.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Benevento Calcio\", \"Calcio Padova\"]",
+      "clobTokenIds": "[\"ben-pad-sp-Ben-1.5-0\", \"ben-pad-sp-Ben-1.5-1\"]",
+      "bestBid": 0.4,
+      "bestAsk": 0.43,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -1.5
+     },
+     {
+      "question": "Spread: Calcio Padova (-1.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Calcio Padova\", \"Benevento Calcio\"]",
+      "clobTokenIds": "[\"ben-pad-sp-Cal-1.5-0\", \"ben-pad-sp-Cal-1.5-1\"]",
+      "bestBid": 0.04,
+      "bestAsk": 0.8,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -1.5
+     },
+     {
+      "question": "Spread: Benevento Calcio (-2.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Benevento Calcio\", \"Calcio Padova\"]",
+      "clobTokenIds": "[\"ben-pad-sp-Ben-2.5-0\", \"ben-pad-sp-Ben-2.5-1\"]",
+      "bestBid": 0.18,
+      "bestAsk": 0.28,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -2.5
+     },
+     {
+      "question": "Spread: Calcio Padova (-2.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Calcio Padova\", \"Benevento Calcio\"]",
+      "clobTokenIds": "[\"ben-pad-sp-Cal-2.5-0\", \"ben-pad-sp-Cal-2.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.86,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -2.5
+     },
+     {
+      "question": "Spread: Benevento Calcio (-3.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Benevento Calcio\", \"Calcio Padova\"]",
+      "clobTokenIds": "[\"ben-pad-sp-Ben-3.5-0\", \"ben-pad-sp-Ben-3.5-1\"]",
+      "bestBid": 0.07,
+      "bestAsk": 0.92,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -3.5
+     },
+     {
+      "question": "Spread: Calcio Padova (-3.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Calcio Padova\", \"Benevento Calcio\"]",
+      "clobTokenIds": "[\"ben-pad-sp-Cal-3.5-0\", \"ben-pad-sp-Cal-3.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.94,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -3.5
+     },
+     {
+      "question": "Spread: Benevento Calcio (-4.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Benevento Calcio\", \"Calcio Padova\"]",
+      "clobTokenIds": "[\"ben-pad-sp-Ben-4.5-0\", \"ben-pad-sp-Ben-4.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.94,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -4.5
+     },
+     {
+      "question": "Spread: Calcio Padova (-4.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Calcio Padova\", \"Benevento Calcio\"]",
+      "clobTokenIds": "[\"ben-pad-sp-Cal-4.5-0\", \"ben-pad-sp-Cal-4.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.94,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -4.5
+     },
+     {
+      "question": "Spread: Benevento Calcio (-5.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Benevento Calcio\", \"Calcio Padova\"]",
+      "clobTokenIds": "[\"ben-pad-sp-Ben-5.5-0\", \"ben-pad-sp-Ben-5.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.56,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -5.5
+     },
+     {
+      "question": "Spread: Calcio Padova (-5.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Calcio Padova\", \"Benevento Calcio\"]",
+      "clobTokenIds": "[\"ben-pad-sp-Cal-5.5-0\", \"ben-pad-sp-Cal-5.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.71,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -5.5
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: O/U 0.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-tot0.5-0\", \"ben-pad-tot0.5-1\"]",
+      "bestBid": 0.66,
+      "bestAsk": 0.96,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 0.5
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: O/U 1.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-tot1.5-0\", \"ben-pad-tot1.5-1\"]",
+      "bestBid": 0.77,
+      "bestAsk": 0.79,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 1.5
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: O/U 2.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-tot2.5-0\", \"ben-pad-tot2.5-1\"]",
+      "bestBid": 0.53,
+      "bestAsk": 0.56,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 2.5
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: O/U 3.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-tot3.5-0\", \"ben-pad-tot3.5-1\"]",
+      "bestBid": 0.32,
+      "bestAsk": 0.34,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 3.5
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: O/U 4.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-tot4.5-0\", \"ben-pad-tot4.5-1\"]",
+      "bestBid": 0.16,
+      "bestAsk": 0.18,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 4.5
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: O/U 5.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-tot5.5-0\", \"ben-pad-tot5.5-1\"]",
+      "bestBid": 0.06,
+      "bestAsk": 0.89,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 5.5
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: O/U 6.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-tot6.5-0\", \"ben-pad-tot6.5-1\"]",
+      "bestBid": 0.01,
+      "bestAsk": 0.91,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 6.5
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: O/U 7.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-tot7.5-0\", \"ben-pad-tot7.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.98,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 7.5
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: O/U 8.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-tot8.5-0\", \"ben-pad-tot8.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.98,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 8.5
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: Both Teams to Score",
+      "sportsMarketType": "both_teams_to_score",
+      "outcomes": "[\"Yes\", \"No\"]",
+      "clobTokenIds": "[\"ben-pad-btts-0\", \"ben-pad-btts-1\"]",
+      "bestBid": 0.5,
+      "bestAsk": 0.52,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: Benevento Calcio O/U 0.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-tt-Ben0.5-0\", \"ben-pad-tt-Ben0.5-1\"]",
+      "bestBid": 0.61,
+      "bestAsk": 0.92,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 0.5
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: Benevento Calcio O/U 1.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-tt-Ben1.5-0\", \"ben-pad-tt-Ben1.5-1\"]",
+      "bestBid": 0.59,
+      "bestAsk": 0.64,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 1.5
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: Benevento Calcio O/U 2.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-tt-Ben2.5-0\", \"ben-pad-tt-Ben2.5-1\"]",
+      "bestBid": 0.3,
+      "bestAsk": 0.36,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 2.5
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: Benevento Calcio O/U 3.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-tt-Ben3.5-0\", \"ben-pad-tt-Ben3.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.97,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 3.5
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: Benevento Calcio O/U 4.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-tt-Ben4.5-0\", \"ben-pad-tt-Ben4.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.97,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 4.5
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: Benevento Calcio O/U 5.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-tt-Ben5.5-0\", \"ben-pad-tt-Ben5.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.97,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 5.5
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: Calcio Padova O/U 0.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-tt-Cal0.5-0\", \"ben-pad-tt-Cal0.5-1\"]",
+      "bestBid": 0.07,
+      "bestAsk": 0.88,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 0.5
+     },
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: Calcio Padova O/U 1.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-tt-Cal1.5-0\", \"ben-pad-tt-Cal1.5-1\"]",
+      "bestBid": 0.07,
+      "bestAsk": 0.84,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 1.5
+     }
+    ]
+   },
+   {
+    "title": "Benevento Calcio vs. Calcio Padova - Total Corners",
+    "slug": "itsb-ben-pad-2026-12-08-total-corners",
+    "markets": [
+     {
+      "question": "Benevento Calcio vs. Calcio Padova: Total Corners O/U 9.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"ben-pad-corners-0\", \"ben-pad-corners-1\"]",
+      "bestBid": 0.48,
+      "bestAsk": 0.52,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 9.5
+     }
+    ]
+   },
+   {
+    "title": "UC Sampdoria vs. Modena FC 2018",
+    "slug": "itsb-sam-mod-2026-12-08",
+    "markets": [
+     {
+      "question": "Will UC Sampdoria win on 2026-12-08?",
+      "sportsMarketType": "moneyline",
+      "outcomes": "[\"Yes\", \"No\"]",
+      "clobTokenIds": "[\"sam-mod-mlh-0\", \"sam-mod-mlh-1\"]",
+      "bestBid": 0.29,
+      "bestAsk": 0.32,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": true,
+      "gameStartTime": "2026-12-08 18:30:00+00",
+      "marketMetadata": "{\"opticOddsSelectionLine\": \"home\"}"
+     },
+     {
+      "question": "Will UC Sampdoria vs. Modena FC 2018 end in a draw?",
+      "sportsMarketType": "moneyline",
+      "outcomes": "[\"Yes\", \"No\"]",
+      "clobTokenIds": "[\"sam-mod-mld-0\", \"sam-mod-mld-1\"]",
+      "bestBid": 0.3,
+      "bestAsk": 0.31,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": true,
+      "gameStartTime": "2026-12-08 18:30:00+00",
+      "marketMetadata": "{\"opticOddsSelectionLine\": \"draw\"}"
+     },
+     {
+      "question": "Will Modena FC 2018 win on 2026-12-08?",
+      "sportsMarketType": "moneyline",
+      "outcomes": "[\"Yes\", \"No\"]",
+      "clobTokenIds": "[\"sam-mod-mla-0\", \"sam-mod-mla-1\"]",
+      "bestBid": 0.4,
+      "bestAsk": 0.42,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": true,
+      "gameStartTime": "2026-12-08 18:30:00+00",
+      "marketMetadata": "{\"opticOddsSelectionLine\": \"away\"}"
+     }
+    ]
+   },
+   {
+    "title": "UC Sampdoria vs. Modena FC 2018 - More Markets",
+    "slug": "itsb-sam-mod-2026-12-08-more-markets",
+    "markets": [
+     {
+      "question": "Spread: UC Sampdoria (-1.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"UC Sampdoria\", \"Modena FC 2018\"]",
+      "clobTokenIds": "[\"sam-mod-sp-UC -1.5-0\", \"sam-mod-sp-UC -1.5-1\"]",
+      "bestBid": 0.1,
+      "bestAsk": 0.78,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -1.5
+     },
+     {
+      "question": "Spread: Modena FC 2018 (-1.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Modena FC 2018\", \"UC Sampdoria\"]",
+      "clobTokenIds": "[\"sam-mod-sp-Mod-1.5-0\", \"sam-mod-sp-Mod-1.5-1\"]",
+      "bestBid": 0.17,
+      "bestAsk": 0.76,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -1.5
+     },
+     {
+      "question": "Spread: UC Sampdoria (-2.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"UC Sampdoria\", \"Modena FC 2018\"]",
+      "clobTokenIds": "[\"sam-mod-sp-UC -2.5-0\", \"sam-mod-sp-UC -2.5-1\"]",
+      "bestBid": 0.01,
+      "bestAsk": 0.83,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -2.5
+     },
+     {
+      "question": "Spread: Modena FC 2018 (-2.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Modena FC 2018\", \"UC Sampdoria\"]",
+      "clobTokenIds": "[\"sam-mod-sp-Mod-2.5-0\", \"sam-mod-sp-Mod-2.5-1\"]",
+      "bestBid": 0.05,
+      "bestAsk": 0.53,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -2.5
+     },
+     {
+      "question": "Spread: UC Sampdoria (-3.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"UC Sampdoria\", \"Modena FC 2018\"]",
+      "clobTokenIds": "[\"sam-mod-sp-UC -3.5-0\", \"sam-mod-sp-UC -3.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.92,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -3.5
+     },
+     {
+      "question": "Spread: Modena FC 2018 (-3.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Modena FC 2018\", \"UC Sampdoria\"]",
+      "clobTokenIds": "[\"sam-mod-sp-Mod-3.5-0\", \"sam-mod-sp-Mod-3.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.92,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -3.5
+     },
+     {
+      "question": "Spread: UC Sampdoria (-4.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"UC Sampdoria\", \"Modena FC 2018\"]",
+      "clobTokenIds": "[\"sam-mod-sp-UC -4.5-0\", \"sam-mod-sp-UC -4.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.92,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -4.5
+     },
+     {
+      "question": "Spread: Modena FC 2018 (-4.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Modena FC 2018\", \"UC Sampdoria\"]",
+      "clobTokenIds": "[\"sam-mod-sp-Mod-4.5-0\", \"sam-mod-sp-Mod-4.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.92,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -4.5
+     },
+     {
+      "question": "Spread: UC Sampdoria (-5.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"UC Sampdoria\", \"Modena FC 2018\"]",
+      "clobTokenIds": "[\"sam-mod-sp-UC -5.5-0\", \"sam-mod-sp-UC -5.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.69,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -5.5
+     },
+     {
+      "question": "Spread: Modena FC 2018 (-5.5)",
+      "sportsMarketType": "spreads",
+      "outcomes": "[\"Modena FC 2018\", \"UC Sampdoria\"]",
+      "clobTokenIds": "[\"sam-mod-sp-Mod-5.5-0\", \"sam-mod-sp-Mod-5.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.7,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": -5.5
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: O/U 0.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-tot0.5-0\", \"sam-mod-tot0.5-1\"]",
+      "bestBid": 0.67,
+      "bestAsk": 0.94,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 0.5
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: O/U 1.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-tot1.5-0\", \"sam-mod-tot1.5-1\"]",
+      "bestBid": 0.72,
+      "bestAsk": 0.74,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 1.5
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: O/U 2.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-tot2.5-0\", \"sam-mod-tot2.5-1\"]",
+      "bestBid": 0.47,
+      "bestAsk": 0.5,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 2.5
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: O/U 3.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-tot3.5-0\", \"sam-mod-tot3.5-1\"]",
+      "bestBid": 0.26,
+      "bestAsk": 0.28,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 3.5
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: O/U 4.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-tot4.5-0\", \"sam-mod-tot4.5-1\"]",
+      "bestBid": 0.11,
+      "bestAsk": 0.14,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 4.5
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: O/U 5.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-tot5.5-0\", \"sam-mod-tot5.5-1\"]",
+      "bestBid": 0.03,
+      "bestAsk": 0.93,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 5.5
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: O/U 6.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-tot6.5-0\", \"sam-mod-tot6.5-1\"]",
+      "bestBid": 0.01,
+      "bestAsk": 0.93,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 6.5
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: O/U 7.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-tot7.5-0\", \"sam-mod-tot7.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.98,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 7.5
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: O/U 8.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-tot8.5-0\", \"sam-mod-tot8.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.98,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 8.5
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: Both Teams to Score",
+      "sportsMarketType": "both_teams_to_score",
+      "outcomes": "[\"Yes\", \"No\"]",
+      "clobTokenIds": "[\"sam-mod-btts-0\", \"sam-mod-btts-1\"]",
+      "bestBid": 0.52,
+      "bestAsk": 0.56,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: UC Sampdoria O/U 0.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-tt-UC 0.5-0\", \"sam-mod-tt-UC 0.5-1\"]",
+      "bestBid": 0.68,
+      "bestAsk": 0.74,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 0.5
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: UC Sampdoria O/U 1.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-tt-UC 1.5-0\", \"sam-mod-tt-UC 1.5-1\"]",
+      "bestBid": 0.07,
+      "bestAsk": 0.79,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 1.5
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: UC Sampdoria O/U 2.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-tt-UC 2.5-0\", \"sam-mod-tt-UC 2.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.76,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 2.5
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: UC Sampdoria O/U 3.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-tt-UC 3.5-0\", \"sam-mod-tt-UC 3.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.97,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 3.5
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: UC Sampdoria O/U 4.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-tt-UC 4.5-0\", \"sam-mod-tt-UC 4.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.97,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 4.5
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: UC Sampdoria O/U 5.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-tt-UC 5.5-0\", \"sam-mod-tt-UC 5.5-1\"]",
+      "bestBid": null,
+      "bestAsk": 0.97,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 5.5
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: Modena FC 2018 O/U 0.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-tt-Mod0.5-0\", \"sam-mod-tt-Mod0.5-1\"]",
+      "bestBid": 0.35,
+      "bestAsk": 0.94,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 0.5
+     },
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: Modena FC 2018 O/U 1.5",
+      "sportsMarketType": "soccer_team_totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-tt-Mod1.5-0\", \"sam-mod-tt-Mod1.5-1\"]",
+      "bestBid": 0.38,
+      "bestAsk": 0.42,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 1.5
+     }
+    ]
+   },
+   {
+    "title": "UC Sampdoria vs. Modena FC 2018 - Total Corners",
+    "slug": "itsb-sam-mod-2026-12-08-total-corners",
+    "markets": [
+     {
+      "question": "UC Sampdoria vs. Modena FC 2018: Total Corners O/U 9.5",
+      "sportsMarketType": "totals",
+      "outcomes": "[\"Over\", \"Under\"]",
+      "clobTokenIds": "[\"sam-mod-corners-0\", \"sam-mod-corners-1\"]",
+      "bestBid": 0.48,
+      "bestAsk": 0.52,
+      "orderPriceMinTickSize": 0.01,
+      "negRisk": false,
+      "line": 9.5
+     }
+    ]
+   }
+  ]
+ }
+}

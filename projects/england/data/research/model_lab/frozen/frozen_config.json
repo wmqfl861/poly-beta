@@ -1,0 +1,38 @@
+{
+ "EPL": {
+  "name": "M6b",
+  "half_life_days": 240.0,
+  "ridge": 100.0,
+  "lookback_days": 1100.0,
+  "xg_weight": 0.6,
+  "shots_weight": 0.0,
+  "off_ratio": 0.0,
+  "total_shrink": 1.0,
+  "level_half_life": null,
+  "ha_half_life": null,
+  "dyn": true,
+  "q_day": 1e-05,
+  "q_season": 0.0,
+  "reg_season": 0.0,
+  "q_glob": 2e-06,
+  "promo_map": false
+ },
+ "ELC": {
+  "name": "M6",
+  "half_life_days": 365.0,
+  "ridge": 10.0,
+  "lookback_days": 1100.0,
+  "xg_weight": 0.6,
+  "shots_weight": 0.8,
+  "off_ratio": 0.0,
+  "total_shrink": 0.85,
+  "level_half_life": null,
+  "ha_half_life": null,
+  "dyn": false,
+  "q_day": 0.0,
+  "q_season": 0.0,
+  "reg_season": 0.0,
+  "q_glob": 2e-06,
+  "promo_map": false
+ }
+}

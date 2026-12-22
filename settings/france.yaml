@@ -1,0 +1,237 @@
+# 复制为 config.yaml 后填写（python -m ligue_poly init 会自动复制）。
+# 所有 key 都可以免费申请；不填某个 key，对应功能自动跳过，其余照常运行。
+
+data_dir: ./data
+leagues: [F1, F2]          # F1 = 法甲，F2 = 法乙（football-data.co.uk 的代码）
+history_seasons: 15        # 下载最近几个赛季（含当前赛季）；修正层训练需要 ≥10 个赛季
+timezone_display: Asia/Shanghai
+
+model:
+  # ---- 统计核心 v2（2026-12，默认）：强弱与总进球分开估计 + 法甲身价先验 + 近期进球水平校准 ----
+  # 逐周前推回测 2013-26（检验期 2022-23 起）选出。core: single = 旧版单一 Dixon-Coles（用下面的 xi/ridge 等）
+  core: split
+  split:                   # weights：有效进球里各项的权重。缺的项按其余项重新归一化（法甲 xG 只有 2026-27 起；法乙另有 2017-18 ~ 2023-24 的 Opta xG）
+    # 2026-12-08 分联赛调参（开发期 2016–22 坐标搜索，只保留检验期 2022 起也变好的改动）：
+    # 法甲强弱变化更快（ξ 0.006），总进球更受身价影响（β 0.6）；法乙记忆更长（ξ 0.003/0.002），各队进球倾向更趋同（岭惩罚 8）
+    F1:                    # 不含 xG 时：强弱 进球 0.77/射正 0.23；总进球 进球 0.25/射正 0.35/射门 0.2/角球 0.2
+      sup: {weights: {goals: 0.5, xg: 0.35, sot: 0.15}, xi: 0.006, ridge: 10.0, value_beta: [0.3, 0.18]}
+      tot: {weights: {goals: 0.15, xg: 0.4, sot: 0.21, shots: 0.12, corners: 0.12}, xi: 0.004, ridge: 10.0, level_half_life: 180, value_beta: [0.6, 0.36]}
+    F2:                    # 不含 xG 时：强弱 0.62/0.38；总进球 0.08/0.33/0.33/0.25
+      sup: {weights: {goals: 0.31, xg: 0.5, sot: 0.19}, xi: 0.003, ridge: 2.5}   # 法乙：历史 Opta xG 回测后 xG 0.35 → 0.5
+      tot: {weights: {goals: 0.05, xg: 0.4, sot: 0.2, shots: 0.2, corners: 0.15}, xi: 0.002, ridge: 8.0, level_half_life: 180}
+    # 审计第 4 批的实验开关（写在某个子模型 {…} 里；不写 = 不生效。写了会改变核心指纹，update 会自动重训修正层）：
+    #   carry_beta: 0.5     升降级球队按上赛季在另一个联赛的评级区分强弱（E1：开发期没有改进，默认 0）
+    #   novalue_ridge: 2.5  没有身价先验的新面孔（如本季的 Le Mans、Troyes）单独的岭惩罚（E8：比现状差，默认不用）
+  style:                   # 联赛风格校准（开发期拟合、检验期验证）：主场优势两个联赛都被低估约 0.033；法乙进球水平被低估约 3%
+    F1: {home_shift: 0.033}
+    F2: {home_shift: 0.034, goal_bias: 0.031}
+  squad_value:             # 球队身价：Transfermarkt 公开数据集（dcaribou/transfermarkt-datasets，CC0，免 key），只覆盖法甲
+    enabled: true
+    leagues: [F1]
+    max_age_days: 365
+    min_players: 12
+    refresh_days: 7
+  xi_value:                # 首发身价（法甲）：本场首发（公布前 = 上一场首发 + 伤停/停赛/新闻 + 同位置最强替补）相对常规首发的
+    enabled: true          # Transfermarkt 身价差 → 攻防修正，取代 ESPN 球员价值的阵容修正。法乙不用（估值覆盖率约一半）
+    leagues: [F1]
+    young: 0.15            # 实力值 = ln(估值) − young·(24−年龄)+ + old·(年龄−29)+
+    old: 0.10
+    n_typ: 5               # 常规首发 = 近 5 场首发次数最多的 11 人
+    k_att: 0.096           # 2016–25 拟合。注意（审计 P0-5）：拟合时的"预计首发"用了本场 18–20 人大名单（开球前约 1 小时才公布）；
+    k_def: 0.050           # 留一赛季的增益（胜平负 −0.0005、大小 −0.0007）区间都含 0。提前可知的口径（上一场首发）系数为
+                           # k_att 0.064 / k_def 0.002。用哪组等前向实验 E7（lab/e7_lineup_timing.py）；复现：python lab/xi_lookahead.py
+    cap: 0.08              # 每项修正封顶（对数尺度）
+  xg_history:              # 历史 xG（GitHub 上 worldfootballR_data 公开的 FBref/Opta、Understat 数据，免 key）；法甲试过没有增益，只给法乙
+    enabled: true
+    leagues: [F2]
+    refresh_days: 30
+  residual:                # 修正层（梯度提升树）：近期状态、积分榜/战意、欧战杯赛赛程密度、身价；需要 scikit-learn
+    enabled: true          # 训练：python -m ligue_poly train（update 会在模型过期时自动训练）
+    max_age_days: 14
+    train_start: "2013-08-01"
+  xi: 0.003                # 以下 xi/ridge/omega/sot/per_league 仅 core: single（旧版）使用
+  ridge: 1.5               # 岭惩罚：越大越向先验收缩（升班马、赛季初更稳）
+  omega: 0.5               # 有 xG 时，"有效进球"里 xG 的权重
+  sot_proxy_weight: 0.7    # 没有 xG 时，射正代理 xG 的权重
+  window_days: 1100        # 只用最近约 3 年的比赛
+  per_league:              # 分联赛覆盖上面的值：2026-12 用真实数据逐周前推回测（2024-08 起约 730 场/联赛）选出
+    F1: {xi: 0.003, ridge: 1.0, sot_proxy_weight: 0.7}
+    F2: {xi: 0.005, ridge: 2.5, sot_proxy_weight: 0.8}
+  red_card:
+    enabled: true
+    k_own: 0.85            # 吃红牌一方之后的进球率倍数
+    k_opp: 1.45            # 对手之后的进球率倍数
+  lineup:
+    # 阵容强度变化传导到 λ 的比例 κ。用 ESPN 真实首发逐场回测（2025-09 起约 380 场/联赛）校准：
+    # 首发"意外"公布后，法甲市场按 κ攻 0.18±0.03、κ防 0.34±0.06 移动；法乙 κ攻 0.16±0.04、κ防≈0。
+    # 有了新数据后重跑：python -m ligue_poly research-players
+    kappa_att: 0.2
+    kappa_def: 0.4
+    max_abs_log_adj: 0.25  # 单队修正上限（对数尺度，约 ±25%）
+    per_league:
+      F1: {kappa_att: 0.2, kappa_def: 0.4}
+      F2: {kappa_att: 0.15, kappa_def: 0.1}
+  news:
+    half_life_hours: 36    # 新闻时效的半衰期（有缺阵场次或停赛生效日时按那个算，不再按时间淡出）
+    ai_pi_weight: 0.5      # 出场概率 = 0.5 × 固定映射表 + 0.5 × 大模型量化的出场概率（停赛不受影响）
+  soft_factors:
+    per_fact_cap: 0.03     # 每条软因素新闻最多影响 3%
+    total_cap: 0.08        # 每队软因素合计最多 8%
+  market_blend:
+    enabled: true          # 是否获取博彩赔率（The Odds API；Pinnacle 优先）
+    # mode: reference（默认）= 赔率冻结为参考：概率完全由本模型计算，只在报告里对照、差距过大时特别标注；
+    #       blend = 旧做法：在 λ 对数尺度上与博彩去水价融合（用下面的 weight_model*）。
+    mode: reference
+    divergence:
+      flag_pts: 0.10       # 任一份额 |模型 − 博彩参考| ≥ 10 个百分点 → 特别标注（只标注，不拦截；约每 5 场标 1 场）
+      goals: 0.4           # 两边预期总进球相差 ≥ 0.4 → 也标注
+    weight_model: 0.2      # 以下仅 blend 模式使用
+    weight_model_by_league: {F1: 0.05, F2: 0.3}
+    full_weight_hours: 48
+    devig: power
+    require_anchor_for_bets: false  # true = 没有博彩参考的比赛只给概率、不出信号
+  ai_assess:               # 比赛级 AI 研判：只量化数据看不到的（轮换、战意、士气、换帅、天气），每场一次调用
+    enabled: true
+    weight: 0.5            # 实际计入 = AI 给的百分比 × 置信度 × weight，单队再封顶 cap
+    cap: 0.04
+    max_days: 4            # 只研判 4 天内开球的比赛
+    market_side: false     # false：只进模型一侧；true：也叠加到博彩锚点上（等 calibrate 证明有用再开）
+    cache_hours: 12        # 输入没变就复用之前的研判
+    fallback_latest: true  # 本轮调用失败/超时：沿用 cache_hours 内最近一次研判（报告标"沿用"），不在有/无 AI 之间来回
+
+player_data:               # 球员层：停赛推断、缺阵信号、球员价值/状态、首发、休息天数
+  source: espn             # espn：免费免 key（默认）。api_football：免费版不开放当前赛季，需付费版
+  recent_form_matches: 5   # 状态系数看最近几场
+  absent_pi: null          # 主力上一场不在大名单 → 本场出场概率；null = 用本赛季数据自动估计（2026-12 约 0.62）
+  absent2_pi: null         # 连续两场不在大名单（约 0.52–0.60）
+  yellow_threshold: 5      # LFP 自 2025-26 起每累计 5 张黄牌停赛 1 场（周三纪律委员会，次周二生效）
+  fill_stats_from_espn: false  # CSV（football-data.co.uk）还没更新时，用 ESPN 赛后统计给"只有比分"的比赛补射门/射正/角球。
+                               # 审计 E9：预先定的触发条件（大小 2.5 变差且显著）没有满足，默认关闭；但法乙胜平负在"最近一轮
+                               # 只有比分"时显著变差（+0.0015），CSV 长期断更时可以考虑打开（见 CHANGELOG_AUDIT.md 第 4 批）
+
+api_football:              # 可选。免费版（100 次/天）不开放当前赛季（实测 2026-12），所以默认关闭；
+  enabled: false           # 升级付费版后：enabled: true，并把 player_data.source 改成 api_football
+  key: ""
+  daily_limit: 100
+  reserve: 5               # 每天保留几次不用，留给比赛日看首发
+  league_ids: {F1: 61, F2: 62}
+  season: null             # 留空 = 自动（2026 表示 2026-27 赛季）
+  squad_refresh_days: 6    # 球员赛季数据多久刷新一次（最耗额度的部分）
+  max_squad_calls_per_run: 20
+
+odds_api:                  # https://the-odds-api.com 免费 500 credits/月；不需要可留空
+  key: ""
+  regions: eu
+  markets: h2h,totals      # 每次调用花费 = 盘口数 × 地区数
+  sport_keys: {F1: soccer_france_ligue_one, F2: soccer_france_ligue_two}
+  bookmakers_priority: [pinnacle, betfair_ex_eu, betfair_ex_uk, matchbook, smarkets]
+  # 磁盘缓存 data/cache/odds_api/：按离最近开球的时间决定多久重新请求一次（分钟）。
+  # far = 开球前 30 小时以上，day = 2–30 小时，near = 2 小时内。全设 0 = 每次扫描都请求（旧行为）。
+  # scan --offline 一律只用缓存，不消耗额度
+  cache_minutes: {far: 360, day: 120, near: 30}
+  min_remaining: 40        # 剩余额度低于它时只用缓存，留一点额度给比赛日
+
+llm:                       # 任意 OpenAI 兼容接口。模型名以各平台控制台显示为准
+  # 默认：智谱 GLM-5.3-Flash，国内地址 open.bigmodel.cn。按量计费（官方价：输入 $0.15 / 输出 $0.50 每百万 token，
+  # 思考过程按输出计费）。bigmodel.cn 注册取 key。
+  base_url: https://open.bigmodel.cn/api/paas/v4
+  model: glm-5.3-flash
+  api_key: ""
+  extra_body:              # GLM-5.3 系列思考模式不能关闭；reasoning_effort 可选 max / high / low
+    thinking: {type: enabled}
+    reasoning_effort: max
+  temperature: null        # 思考模型使用平台默认温度
+  timeout_seconds: 300     # 深度思考较慢，超时设长一些
+  concurrency: 4           # 同时处理几篇新闻；遇到 429 限流就调小
+  # 免费替代：model: glm-4.7-flash（智谱免费档，并发 1），此时 extra_body 改为 {}、concurrency 改为 1
+  # 其他 OpenAI 兼容服务（Gemini 免费档、OpenRouter :free 模型、本地 Ollama）同理：改 base_url / model / api_key
+  json_mode: true
+  min_interval_seconds: 0
+  max_articles_per_run: 120
+
+news:
+  rss_feeds:
+    - https://dwh.lequipe.fr/api/edito/rss?path=/Football/   # L'Équipe 足球
+    - https://rmcsport.bfmtv.com/rss/football/                # RMC Sport
+    - https://www.footmercato.net/flux-rss                    # Foot Mercato
+    - https://www.lfp.fr/rss                                  # 法国职业联盟官方
+    - http://rss.maxifoot.com/football-general.xml
+    - http://rss.maxifoot.com/football-psg.xml
+    - http://rss.maxifoot.com/football-om.xml
+    - http://rss.maxifoot.com/football-ol.xml
+    # 2026-12-08 补充（逐个验证过 48 小时内有新文章）：分联赛的全国媒体、各俱乐部所在地的地方报纸、英文赛前前瞻
+    - https://dwh.lequipe.fr/api/edito/rss?path=/Football/Ligue-1/
+    - https://dwh.lequipe.fr/api/edito/rss?path=/Football/Ligue-2/
+    - https://rmcsport.bfmtv.com/rss/football/ligue-1/
+    - https://www.ouest-france.fr/rss/sport                   # 雷恩、南特、布雷斯特、洛里昂、昂热、卡昂、勒芒、拉瓦勒、甘冈
+    - https://www.laprovence.com/rss/om.xml                   # 马赛
+    - https://www.leprogres.fr/sport/football/rss             # 里昂、圣埃蒂安
+    - https://www.dna.fr/sport/football/rss                   # 斯特拉斯堡
+    - https://www.ladepeche.fr/sports/football/rss.xml        # 图卢兹、罗德兹
+    - https://www.sudouest.fr/sport/football/rss.xml          # 波尔多、波城
+    - https://www.estrepublicain.fr/sport/football/rss        # 南锡
+    - https://www.republicain-lorrain.fr/sport/football/rss   # 梅斯
+    - https://www.bienpublic.com/sport/football/rss           # 第戎
+    - https://www.ledauphine.com/sport/football/rss           # 格勒诺布尔、安纳西
+    - https://www.sportsmole.co.uk/football/ligue-1/rss.xml   # 英文：每场赛前的伤停与预测首发
+    # 可自行添加其它法语足球 RSS；用 `python -m ligue_poly check` 看哪些源能用
+  search_engine: bing      # 每队两个法语检索式（伤停；大名单/发布会/首发预测），按时间排序，无需 key：bing | google | none
+  lookback_hours: 48
+  long_fact_days: 60       # 自带有效期的事实（缺阵场次、预计复出日、停赛场次/生效日）60 天内都加载，按各自有效期判断是否适用
+  fetch_full_text: true    # 抓文章正文给大模型读（拒绝程序访问的网站只用 RSS 摘要，不做绕过）
+  team_labels: {}          # 自定义检索用队名，如 {Marseille: "OM Marseille"}
+
+csv_refresh:               # football-data.co.uk 当季 CSV 的刷新节流（watch / scan 用；update 与不带 --offline 的 train 总是刷新）
+  min_hours: 12            # 上次成功刷新不到 12 小时不再下载
+  skip_within_kickoff_hours: 2   # 2 小时内有比赛开球时不下载（开球前的扫描要准时）
+  retry_hours: 3           # 上次下载失败（如连接被重置）后 3 小时内不重试；失败在 last_scan.json 的 errors / freshness 里报告
+  connect_timeout: 10      # 秒；连接失败时本轮不再请求其余文件，照用本地 CSV
+  read_timeout: 30
+
+football_data_org:         # https://www.football-data.org 免费 token（10 次/分钟，含法甲不含法乙）
+  token: ""                # 用来补上 CSV 里还没有的最新法甲比分；不填则跳过
+  competitions: {F1: FL1}
+
+polymarket:
+  gamma_url: https://gamma-api.polymarket.com
+  clob_url: https://clob.polymarket.com
+  tags: {F1: 102070, F2: 102871}       # Gamma /sports 里法甲、法乙的 primaryTagId（2026-12 核实）
+  series: {F1: "10195", F2: "10675"}   # 同上的 series，仅作附加过滤条件
+  live_trading: false      # 真实下单总开关；还需要命令行加 --live 并逐笔确认
+  private_key_env: POLYMARKET_PRIVATE_KEY   # 私钥只放环境变量，不要写进本文件
+  post_only: true          # 只挂单（maker 不付手续费）；false = 按卖一价吃单
+
+backtest:                  # 回测（evaluate --full）的 Polymarket 成本 = 公平价 + 半个价差 + 吃单手续费；只影响回测报表
+  # 按盘口的半个价差（实盘信号"含费价 − 中间价"平均 2.37pp ≈ 半个价差 1.0pp + 手续费；2026-12 审计）。
+  # 报表同时给旧假设 0.5pp 与这一套两种成本；今后由 ledger 每月用实盘数据重估
+  half_spread: {"1x2": 0.010, total: 0.010, btts: 0.007, ah: 0.010}
+
+ledger:                    # 前向账本（ledger --settle；calibrate 也会调用）：三种入场口径、收盘价归档、结算、挂单纸面模拟
+  data_api_url: https://data-api.polymarket.com   # Polymarket 分钟价只读接口（免 key），只读、不下单
+  max_rps: 3               # 每秒最多请求数
+  window_hours: 6          # 每个份额归档开球前几小时的分钟价（已入场的份额从入场时刻起，供挂单成交代理）
+  archive_max_age_days: 3  # 只归档开球后这么多天以内的比赛（老市场接口只剩日点：建议每天跑一次 ledger --settle）
+  max_requests: 600        # 每次最多请求多少个份额（入场的优先），剩下的下次继续
+  min_lead_minutes: 5      # 开球前不足 5 分钟的扫描不算入场
+  confirm_within_minutes: 90   # confirm2 口径：连续两次扫描通过才入场；开球前 90 分钟内一次通过即可
+
+risk:
+  bankroll: 1000           # 资金（USDC）
+  kelly_mult: 0.25         # 1/4 凯利
+  max_bet_frac: 0.02       # 单注上限
+  max_match_frac: 0.04     # 单场上限
+  max_day_frac: 0.10       # 单日上限
+  min_edge: 0.03           # 折扣后概率 − 含费价 至少 3 个百分点
+  min_ev: 0.05             # 且期望收益至少 5%
+  shrink: 1.0              # 1.0 = 只用我方模型概率做决策；<1 时向 Polymarket 中间价拉回（0.6 = 保留 60% 的分歧）
+  max_spread: 0.04         # 买卖价差上限
+  max_slippage: 0.02       # 逐档吃单的平均价最多比卖一高 2 个百分点
+  min_prob: 0.35           # 只下模型概率 35%–65% 的注（我方赔率 1.54–2.86）；
+  max_prob: 0.65           # 低赔率高概率、高赔率低概率的注一律不下。0 / 1 = 不限制
+  # ---- 策略开关：默认都不生效（信号与以前相同）。被拦下的份额照常定价、入库，记为"影子"（不推荐），
+  # 报告里单列「影子记录（不推荐）」，账本（ledger）里与推荐组并列比较 ----
+  markets_allow: ["total:2.5", "btts"]      # 只推荐这些盘口，如 ["total:2.5", "btts"]（kind 或 kind:线；kind = 1x2 / total / btts /
+                           # team_total / spread，让球按线的绝对值）；null = 不限制
+  max_edge: null           # 优势（概率 − 含费价）超过它就不下（"好得不像真的"），如 0.08；null = 不启用
+  flag_policy: none        # 与博彩参考差距过大的份额：none（默认，只标注）| skip | half，或按联赛 {F1: skip, F2: half}。
+                           # 非 none 会让博彩赔率影响下注决策（硬约束 1），报告顶部会写明"本次信号受博彩参考影响"

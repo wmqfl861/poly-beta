@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+        <rss
+                    xmlns:content="http://purl.org/rss/1.0/modules/content/"
+                    xmlns:dc="http://purl.org/dc/elements/1.1/"
+                    xmlns:atom="http://www.w3.org/2005/Atom"
+                    xmlns:sy="http://purl.org/rss/1.0/modules/syndication/"
+                    xmlns:media="http://search.yahoo.com/mrss/"
+                    version="2.0">
+            <channel>
+                <title>Estadio Deportivo</title>
+                <link>https://www.estadiodeportivo.com</link>
+                <description>La mejor información deportiva nacional e internacional actualizada minuto a minuto: partidos, competiciones, clasificaciones, vídeos, fotos y más sobre Fútbol, Baloncesto y Motor en Estadio Deportivo.</description>
+                <language>es</language>
+                <lastBuildDate>Mon, 14 Dec 2026 22:46:38 GMT</lastBuildDate>
+                <pubDate>Mon, 14 Dec 2026 22:46:38 GMT</pubDate>
+                <atom:link href="https://www.estadiodeportivo.com/sitemaps/rss.xml" rel="self" type="application/rss+xml"/>
+                <copyright><![CDATA[ Copyright 2026, Estadio Deportivo ]]></copyright>
+                <image>
+                    <url>https://www.estadiodeportivo.com/favicon-96x96.png</url>
+                    <title>Estadio Deportivo</title>
+                    <link>https://www.estadiodeportivo.com</link>
+                    <width>96</width>
+                    <height>96</height>
+                </image>
+                <sy:updatePeriod>hourly</sy:updatePeriod>
+                <sy:updateFrequency>1</sy:updateFrequency>
+                <item>
+                    <title><![CDATA[Así queda LaLiga tras la disputa de la jornada 16: resultados y clasificación]]></title>
+                    <link>https://www.estadiodeportivo.com/futbol/primera-division/asi-queda-laliga-tras-la-disputa-de-la-jornada-16-resultados-y-clasificacion-20261214-552413.html</link>
+                    <dc:creator><![CDATA[Fernando Ruiz]]></dc:creator>
+                    <pubDate>Mon, 14 Dec 2026 22:06:29 GMT</pubDate>
+                    <category><![CDATA[Athletic Club de Bilbao]]></category>
+<category><![CDATA[Atlético de Madrid]]></category>
+<category><![CDATA[Celta de Vigo]]></category>
+<category><![CDATA[Elche]]></category>
+<category><![CDATA[FC Barcelona]]></category>
+<category><![CDATA[Getafe]]></category>
+<category><![CDATA[Levante UD]]></category>
+<category><![CDATA[Primera División]]></category>
+<category><![CDATA[Real Betis]]></category>
+<category><![CDATA[Real Madrid]]></category>
+<category><![CDATA[Real Sociedad]]></category>
+<category><![CDATA[Sevilla FC]]></category>
+<category><![CDATA[Villarreal CF]]></category>
+                    <description><![CDATA[La jornada 16 de LaLiga deja al Barça más líder, con el Real Madrid manteniendo la segunda posición y el Atlético perdiendo terreno; el empate entre Espanyol y Celta permite a los pericos sumar un punto y ganar posiciones en la zona media-baja de la clasificación La jornada 16 de LaLiga EA Sports ha dejado resultados importantes tanto en la lucha por el campeonato como en la pelea por los puestos europeos y la permanencia. El FC Barcelona volvió a demostrar su poderío ofensivo con una contundente goleada por 0-6 ante el Málaga, mientras que el Real Madrid respondió con un 5-0 frente a Osasuna. Por su parte, el Atlético de Madrid no pudo pasar del empate ante el Valencia (2-2), en una jornada en la que también destacaron las victorias de Villarreal y Real Sociedad, que aprietan la lucha por los puestos europeos. El Barcelona continúa al frente de la clasificación con 48 puntos, consolidando su ventaja sobre sus perseguidores. El Real Madrid se mantiene segundo con 40 puntos, mientras que el Atlético ocupa la tercera posición con 35, después de dejar escapar dos puntos en el Metropolitano. Uno de los resultados más destacados llegó en La Rosaleda, donde el Barcelona no tuvo piedad del Málaga y se impuso por un contundente 0-6. Los azulgranas ofrecieron una nueva exhibición ofensiva que les permite mantener una cómoda ventaja en el liderato. El Real Madrid, por su parte, también cumplió con autoridad ante Osasuna, al que derrotó por 5-0 en el Santiago Bernabéu. En la lucha por las posiciones europeas, el Villarreal consiguió una importante victoria por 2-0 frente al Rayo Vallecano, mientras que la Real Sociedad superó por idéntico resultado al Getafe. El conjunto donostiarra aprovecha así el tropiezo de sus rivales para afianzarse en la zona alta. El Sevilla, quinto clasificado, abrió la jornada con un empate sin goles ante el Elche, y ha visto como la Real Sociedad se ha situado a un solo punto, mientras que Athletic y Villarreal están a dos. También hubo reparto de puntos en el encuentro entre el Real Betis y el Racing de Santander (1-1), mientras que el Deportivo y el Athletic Club firmaron tablas con el mismo resultado. El Atlético de Madrid tampoco pudo pasar del empate ante el Valencia, en un partido que terminó 2-2 y que frena las aspiraciones rojiblancas de acercarse a las dos primeras posiciones. El Espanyol gana terreno y el Celta sigue en problemas El último encuentro de la jornada, disputado entre el Espanyol y el Celta, terminó con empate a uno después de que Puado fallara dos veces un penalti en el tiempo añadido. Un resultado que permite a ambos equipos sumar, aunque con consecuencias diferentes en función de sus objetivos clasificatorios. El conjunto blanquiazul alcanza los 18 puntos y escala hasta la decimotercera posición, superando al Rayo Vallecano por su mejor diferencia de goles. Los pericos aprovechan así los tropiezos de varios rivales directos para dar un pequeño paso adelante en la clasificación. Resultados de la jornada 16 de LaLiga EA Sports Así queda la clasificación tras la jornada 16]]></description>
+                    <guid isPermaLink="true">https://www.estadiodeportivo.com/futbol/primera-division/asi-queda-laliga-tras-la-disputa-de-la-jornada-16-resultados-y-clasificacion-20261214-552413.html</guid>
+                    <media:content url="https://images.estadiodeportivo.com/imagenes/editorial/302f37458512647af9544170867248e4de70ae714847dd81b72e9d91d4691575_1280x720.jpeg" medium="image" type="image/jpeg" width="1280" height="720" isDefault="true">
+                        <media:description type="plain"><![CDATA[Un futbolista del Celta sostiene el balón durante un partido.]]></media:description>
+                    </media:content>
+                </item>
+<item>
+                    <title><![CDATA[Espanyol 1-1 Celta: Puado deja escapar la victoria en un final de auténtica locura]]></title>
+                    <link>https://www.estadiodeportivo.com/futbol/primera-division/espanyol-1-1-celta-puado-victoria-final-autentica-locura-20261214-552412.html</link>
+                    <dc:creator><![CDATA[Fernando Ruiz]]></dc:creator>
+                    <pubDate>Mon, 14 Dec 2026 22:25:42 GMT</pubDate>
+                    <category><![CDATA[Celta de Vigo]]></category>
+<category><![CDATA[Ilaix Moriba]]></category>
+<category><![CDATA[Javi Puado]]></category>
+<category><![CDATA[Primera División]]></category>
+<category><![CDATA[Espanyol]]></category>
+                    <description><![CDATA[Javi Hernández adelantó a los pericos en la primera mitad, pero Ilaix Moriba rescató un punto para los gallegos en los últimos minutos. Febas fue expulsado en el descuento y Puado desperdició un penalti dos veces, que pudo dar al conjunto de Eder Sarabia su primera victoria en casa El RCDE Stadium vivió una noche de emociones fuertes en el cierre de la jornada 16 de LaLiga. Espanyol y Celta firmaron tablas (1-1) en un encuentro que tuvo de todo: alternativas, ocasiones, un golazo desde fuera del área, una expulsión y hasta dos lanzamientos de penalti en el tiempo añadido. El conjunto de Eder Sarabia tuvo en su mano conseguir tres puntos muy importantes, pero terminó viendo cómo se le escapaba una victoria que parecía encarrilada. El Celta, por su parte, encontró el premio a su insistencia en el tramo final y estuvo incluso cerca de llevarse algo más que un empate. El Espanyol comenzó el encuentro con personalidad, buscando aprovechar el empuje de su afición y tratando de hacer daño a través de Bryan Zaragoza y Roberto Fernández. La apuesta ofensiva de Sarabia encontró recompensa en la primera mitad, cuando Javi Hernández adelantó a los locales con un preciso disparo desde la frontal del área. El tanto permitió a los pericos afrontar el resto del encuentro con ventaja, mientras el Celta intentaba reaccionar mediante la posesión y la movilidad de sus hombres de ataque. Los gallegos buscaron espacios, pero se encontraron con un Espanyol bien organizado y con un Fortuño que también tuvo que intervenir para mantener a su equipo por delante. En la segunda mitad, el conjunto de Claudio Giráldez dio un paso adelante y comenzó a acumular presencia en campo contrario. Radu también resultó decisivo para mantener vivo al Celta, con varias intervenciones que evitaron que los locales ampliaran su ventaja. La insistencia visitante terminó teniendo premio a falta de seis minutos para el final. Ilaix Moriba apareció desde la frontal para conectar un potente disparo que terminó en el fondo de la portería y estableció el definitivo 1-1. Un golpe para el Espanyol, que veía cómo se esfumaba su ventaja cuando ya acariciaba el triunfo. Un descuento para el recuerdo: expulsión y penalti fallado (dos veces) Lo más dramático estaba todavía por llegar. En el tiempo añadido, Febas vio la tarjeta roja después de cometer un penalti sobre Roberto, una acción que tuvo que ser revisada por el VAR. Con el Espanyol ante una oportunidad inmejorable para recuperar la ventaja, Puado asumió la responsabilidad desde los once metros. Sin embargo, Radu adivinó sus intenciones y detuvo el lanzamiento. El árbitro ordenó repetirlo al considerar que el guardameta no tenía ambos pies sobre la línea de gol. El delantero perico volvió a tener la oportunidad de convertirse en héroe, pero esta vez su disparo se marchó por encima del larguero. El RCDE Stadium pasó de la esperanza a la incredulidad en apenas unos segundos. - Ficha técnica: Espanyol: Fortuño; Riedel, Drkusic, Hartman; Alejandro Santiago (Pol Lozano, min.70), Javi Hernández (Cabrera, min.83), Edu Expósito, Bryan Zaragoza (Dolan, min.83), Roger Hinojo (Puado, min.89); Marcos Fernández (Jofre, min.70) y Roberto Fernández. Celta: Radu; Javi Rodríguez (Carreira, min.62), Yoel Lago, Marcos Alonso (Moriba, min.79); Rueda, Burcio, Febas, Galán (Williot, min.62); Jutglà, Hugo Álvarez (Driouech, min.89) y Pablo Durán. Goles: 1-0 (16') Javi Hernández; 1-1 (84') Ilaix Moriba. Árbitro: César Soto Grado (comité riojano). Expulsó a Febas (min.92 y min.94). Amonestó a Javi Rodríguez (min.25), Javi Hernández (min.48), Ilaix Moriba (min.92), Jutglà (min.97). Incidencias: partido correspondiente a la decimosexta jornada de LaLiga EA Sports disputado en el RCDE Stadium ante 21.601 espectadores. Los futbolistas del Espanyol han aparecido en el terreno de juego con varios perros con motivo de la campaña 'Los Pericos no abandonan' para fomentar la adopción responsable.]]></description>
+                    <guid isPermaLink="true">https://www.estadiodeportivo.com/futbol/primera-division/espanyol-1-1-celta-puado-victoria-final-autentica-locura-20261214-552412.html</guid>
+                    <media:content url="https://images.estadiodeportivo.com/imagenes/editorial/6c9e6ca100a0c6b869a4df5b125c0c7156c70d53c4808e7b838a3e3e6ed2264b_1280x720.jpeg" medium="image" type="image/jpeg" width="1280" height="720" isDefault="true">
+                        <media:description type="plain"><![CDATA[Javi Puado manda su segundo lanzamiento de penalti por encima del larguero.]]></media:description>
+                    </media:content>
+                </item>
+</channel></rss>

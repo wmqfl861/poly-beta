@@ -1,0 +1,92 @@
+# 复制为 config.yaml 后按需修改；未写的项使用 blpoly/config.py 里的默认值。API key 放在 .env。
+
+bankroll_usd: 1000          # 资金规模（美元），仓位按它计算
+leagues: [BL1, BL2]          # BL1 = 德甲，BL2 = 德乙
+season: 2026                 # 当前赛季起始年（2026 = 2026/27）
+history_seasons: [2022, 2023, 2024, 2025, 2026]
+
+model:
+  half_life_days: 180        # 时间衰减半衰期（per_league 没写的联赛用这里）
+  kappa: 3.0                 # 向先验收缩的强度（升降级球队靠它起步）
+  xg_weight: 0.6             # 拟合目标 = 0.6·xG + 0.4·进球（无 xG 时自动只用进球）
+  use_understat: false       # 德甲 Understat xG（非官方；部分服务器访问被拦，默认关）
+  shots_proxy: true          # 用射门代理 xG = 0.25·射正 + 0.05·未射正
+  shots_proxy_coefs: [0.25, 0.05]
+  per_league:                # scripts/tune.py 在 2022/23–2023/24 两季滚动回测选出
+    BL1: {half_life_days: 120, kappa: 0.3, xg_weight: 0.6}
+    BL2: {half_life_days: 180, kappa: 1.0, xg_weight: 0.6}
+  kind: glm                  # glm：特征进球回归（DC 作为特征之一）；dc：只用 DC
+  glm_alpha: 0.1             # 在 2022/23、2023/24 上选出
+  glm_first_season: 2005
+
+market_prior:
+  enabled: true
+  w_model: 1.0               # 1 = 完全按自己的模型算，Pinnacle 只取来对照；小于 1 时按此权重与 Pinnacle 反推的 λ 融合
+  gap_flag: 0.08             # 模型与 Pinnacle 相差 ≥ 8 个百分点就在报告里标 ⚠
+  priced_in_hours: 2         # 融合时才用：赔率时间之前 2 小时以上公开的伤停等信息视为已被赔率吸收
+  fallback_fixtures_csv: true  # The Odds API 没给出的比赛用 football-data.co.uk fixtures.csv 的市场平均赔率作参考（ref_book=fdcouk_avg）；默认 false
+
+adjustments:
+  cap_total: 0.30            # 每队 λ 的总修正上限 ±30%
+  availability: {k_att: 0.6, k_def: 0.85, cap: 0.25, default_start_rate: 0.6}   # 12-08 校准值（和 blpoly/config.py 的默认一致）
+  red_card: {enabled: true, remaining_frac: 0.35, down: 0.65, up: 1.30}
+  rest: {threshold_days: 3.5, pct: 0.015, euro_shortcuts: [ucl, "uel{season}", "uecl{season}"], euro_cache_hours: 6}   # 欧战赛程从 OpenLigaDB 取（F12）
+  form: {shrink: 0.0, n: 6, cap: 0.05}   # 默认关闭，回测证明有用再开
+  news: {enabled: true, rotation_max: 0.05, review_certainty: 0.6, lookback_hours: 72, google_news: true, max_articles_per_team: 12,
+         clear_min_certainty: 0.7}   # 新闻要明确写「可出场」、把握度 ≥ 0.7 才清掉别的来源的缺阵（F7；0 = 以前的做法）
+
+edge:
+  min_ev: 0.04               # 含手续费后每 1 美元期望收益门槛
+  z_min: 2.0                 # 优势至少是模型标准误的 2 倍
+  w_model: 1.0               # 1 = 不向 Polymarket 中间价收缩（完全按模型）；0.5 = 各取一半
+  min_price: 0.05
+  max_price: 0.95
+  max_mid_spread: 0.06
+  q_min: 0.35                # 只买模型概率在 35%–65% 的结果（正式建议、试验性清单、挂单参考都适用）
+  q_max: 0.65
+  flags_block: all           # all = 任何 flag 都拦正式建议（现状）；review_only = 只有「需复核：…」的才拦（F23，待用户定）
+
+staking:
+  kelly_fraction: 0.25       # 1/4 凯利
+  max_single: 0.02           # 单注 ≤ 资金 2%
+  max_match: 0.05            # 单场 ≤ 5%
+  max_day: 0.15              # 单日 ≤ 15%
+  min_stake_usd: 5
+
+llm:
+  provider: zhipu            # zhipu / groq / gemini / openrouter / siliconflow / ollama
+  model: glm-5.3-flash       # 留空用默认（zhipu: glm-4.7-flash）
+  extra_body:                # GLM-5.3-Flash：思考模式，思考等级 max
+    thinking: {type: enabled}
+    reasoning_effort: max
+  temperature: 1.0
+  top_p: 0.95
+  timeout: 600               # 思考模式单次可能要 1–3 分钟
+  min_interval: 1.0          # 两次调用最小间隔（秒）
+  workers: 3                 # 并行读新闻的线程数
+  budget_sec: 1000           # 读新闻的总时限（秒），从抓各队 feed 开始算；--news-budget 可以覆盖
+  batch_min_sec: 30          # 剩余时间少于这么多秒就不再开始新的一批
+
+polymarket:
+  horizon_days: 8
+  extra_tag_ids: {BL1: [], BL2: []}   # 自动发现失败时手动填联赛标签 id
+  dry_run: true
+  requote_after_sec: 60      # 第一次取的订单簿旧于这么多秒（通常是读新闻花了这么久），定价前为要定价的比赛重取一次
+
+api_football: {enabled: true, daily_budget: 95}   # 账号不可用或免费档不含当季时自动跳过
+odds_api:
+  enabled: true
+  cache_minutes: 180         # 每个联赛的返回缓存这么多分钟（data/cache/odds_<联赛>.json），没过期就不请求；默认 0 = 每次都请求
+  min_remaining: 0           # 上次的剩余额度低于这个数就不再请求，把额度留给别的项目；0 = 不限制
+# 模拟账户（只记账不下单）：起始本金（元）、1 USDC 折合多少元。
+# F21 的四个开关（待用户定，默认全部保持现状）：day_cap_basis（beijing_date / kickoff_date / rolling_24h）、
+# skip_opposite_side（同一盘口反面已有未结算注时不下）、min_shares（最小成交份数，建议 5）、kelly_on_fill（按成交均价重算凯利）
+sim: {enabled: true, bankroll: 5000, fx: 6.75, currency: 元, day_cap_basis: beijing_date, skip_opposite_side: false,
+      min_shares: 0, kelly_on_fill: false}
+# 结算（F2）：OpenLigaDB 没有赛果（延期 / 取消 / 腰斩）、开球已过 36 小时、Polymarket 已结算时，按 Polymarket 的结果结算
+# （含 50-50：每份兑 0.5）。默认 false；用户 12-14 同意（D4）
+settle: {pm_fallback: true}
+# 影子账本（O1，data/paper/shadow.csv，不产生建议）：同一条规则只换概率来源。base = 不带调整层的特征模型，ref = 参考赔率；默认 []
+paper: {shadow_variants: [base, ref]}
+# 历史数据（football-data.co.uk）比 OpenLigaDB 少了已踢完的比赛时，是否用 OpenLigaDB 的比分补进模型（F17；默认 false，只提示）
+data: {patch_missing_results: false}

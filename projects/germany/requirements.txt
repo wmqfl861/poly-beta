@@ -1,0 +1,13 @@
+numpy>=1.26
+scipy>=1.11
+pandas>=2.1
+requests>=2.31
+pyyaml>=6.0
+pydantic>=2.5
+python-dotenv>=1.0
+lxml>=4.9
+beautifulsoup4>=4.12
+pytest>=7.4
+scikit-learn>=1.4          # 特征模型（blpoly/model/goal_glm.py）要用；缺了会悄悄退回 DC（F11）
+# 仅真实下单时需要（Polymarket 官方 Python SDK，版本以官方文档为准）：
+# py-clob-client-v2

@@ -1,0 +1,7 @@
+# 球队别名补充。日志出现“球队名未匹配：XXX”时，在这里把 XXX 加到对应规范名下。
+# 规范名见 lpoly/teams.py 的 BUILTIN；也可以新增一个规范名。
+# 例：
+# Real Sociedad B: ["Real Sociedad B", "Sanse"]
+# Celta B: ["Celta Fortuna", "RC Celta Fortuna"]
+# 2026-12-14（P0-1 热修）：Polymarket 把皇家社会B队写成 "Real Sociedad de Fútbol B"，原来认不出，单队进球盘口被判给了对手
+Real Sociedad B: ["Real Sociedad de Fútbol B"]

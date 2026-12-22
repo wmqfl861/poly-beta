@@ -1,0 +1,33 @@
+# 本机配置（未写的项使用 blpoly/config.py 默认值；key 在 .env）
+bankroll_usd: 1000
+leagues: [BL1, BL2]
+season: 2026
+history_seasons: [2022, 2023, 2024, 2025, 2026]
+
+llm:
+  provider: zhipu
+  model: glm-5.3-flash
+  # 智谱文档：GLM-5.3-Flash 只支持开启思考；推荐 temperature 1、top_p 0.95、reasoning_effort max
+  extra_body:
+    thinking: {type: enabled}
+    reasoning_effort: max
+  temperature: 1.0
+  top_p: 0.95
+  timeout: 600
+  min_interval: 1.0
+  workers: 3
+
+model:
+  use_understat: false          # Understat 从本服务器访问被拦，改用射门代理 xG
+  per_league:                   # 2022/23–2023/24 两季滚动回测选出（scripts/tune.py）
+    BL1: {half_life_days: 120, kappa: 0.3, xg_weight: 0.6}
+    BL2: {half_life_days: 180, kappa: 1.0, xg_weight: 0.6}
+market_prior: {w_model: 1.0, gap_flag: 0.08, fallback_fixtures_csv: true}   # 用户 12-08：完全按自己的模型算，Pinnacle 只作参考，相差 ≥8 个百分点标注；12-14：取不到 Pinnacle 时用 football-data.co.uk 市场平均作参考
+edge: {w_model: 1.0, q_min: 0.35, q_max: 0.65}   # 不向中间价收缩；只买模型概率 35%–65% 的结果（用户 12-08 决定）
+api_football: {enabled: true, daily_budget: 95}
+odds_api: {enabled: true, cache_minutes: 180}   # 用户 12-14：赔率缓存 180 分钟，省 The Odds API 额度
+sim: {enabled: true, bankroll: 5000, fx: 6.75, currency: 元}   # 模拟账户：用户 12-13 决定 5000 元起步（1 USDC 按 6.75 元换算）
+experimental: {show_totals: true, best_per_category: true}   # 用户 12-18：报告另列「试验性：单场总进球」（只展示，不进纸面记录和模拟账户）；12-19：另列「推荐：每场每类只取一个」
+# 第二批（12-21 之后上线）
+settle: {pm_fallback: true}             # F2：OpenLigaDB 没有赛果（延期 / 取消 / 腰斩）、开球已过 36 小时、Polymarket 已结算时，按 Polymarket 的结果结算（含 50-50：每份兑 0.5）；用户 12-14 同意 D4
+paper: {shadow_variants: [base, ref]}   # O1：影子账本 data/paper/shadow.csv，不产生任何建议；审核方案建议打开（不要就删掉这一行，默认是关）

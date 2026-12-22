@@ -1,0 +1,208 @@
+{
+ "M4": {
+  "EPL": {
+   "name": "M3+M4",
+   "half_life_days": 500,
+   "ridge": 15,
+   "lookback_days": 1100.0,
+   "xg_weight": 0.6,
+   "shots_weight": 0.0,
+   "off_ratio": 0.0,
+   "total_shrink": 1.0,
+   "level_half_life": null,
+   "ha_half_life": null
+  },
+  "ELC": {
+   "name": "M3+M4",
+   "half_life_days": 240,
+   "ridge": 40,
+   "lookback_days": 1100.0,
+   "xg_weight": 0.6,
+   "shots_weight": 0.0,
+   "off_ratio": 0.0,
+   "total_shrink": 0.85,
+   "level_half_life": null,
+   "ha_half_life": null
+  }
+ },
+ "M2_ELC": {
+  "ELC": {
+   "name": "M2",
+   "half_life_days": 365,
+   "ridge": 25,
+   "lookback_days": 1100.0,
+   "xg_weight": 0.6,
+   "shots_weight": 0.8,
+   "off_ratio": 0.0,
+   "total_shrink": 0.85,
+   "level_half_life": null,
+   "ha_half_life": null,
+   "dyn": false,
+   "q_day": 0.0,
+   "q_season": 0.0,
+   "reg_season": 0.0,
+   "q_glob": 2e-06,
+   "promo_map": false
+  }
+ },
+ "M2_EPL": {
+  "EPL": {
+   "name": "M2",
+   "half_life_days": 365,
+   "ridge": 15,
+   "lookback_days": 1100.0,
+   "xg_weight": 0.6,
+   "shots_weight": 0.0,
+   "off_ratio": 0.0,
+   "total_shrink": 1.0,
+   "level_half_life": null,
+   "ha_half_life": null,
+   "dyn": false,
+   "q_day": 0.0,
+   "q_season": 0.0,
+   "reg_season": 0.0,
+   "q_glob": 2e-06,
+   "promo_map": false
+  }
+ },
+ "M1_ELC": {
+  "ELC": {
+   "name": "M1",
+   "half_life_days": 240.0,
+   "ridge": 15.0,
+   "lookback_days": 1100.0,
+   "xg_weight": 0.6,
+   "shots_weight": 0.8,
+   "off_ratio": 0.0,
+   "total_shrink": 0.85,
+   "level_half_life": null,
+   "ha_half_life": null,
+   "dyn": false,
+   "q_day": 0.0,
+   "q_season": 0.0,
+   "reg_season": 0.0,
+   "q_glob": 2e-06,
+   "promo_map": false
+  }
+ },
+ "M5_ELC": {
+  "ELC": {
+   "name": "M5",
+   "half_life_days": 240.0,
+   "ridge": 10.0,
+   "lookback_days": 1100.0,
+   "xg_weight": 0.6,
+   "shots_weight": 0.8,
+   "off_ratio": 0.0,
+   "total_shrink": 0.85,
+   "level_half_life": null,
+   "ha_half_life": null,
+   "dyn": false,
+   "q_day": 0.0,
+   "q_season": 0.0,
+   "reg_season": 0.0,
+   "q_glob": 2e-06,
+   "promo_map": false
+  }
+ },
+ "M1_EPL": {
+  "EPL": {
+   "name": "M1",
+   "half_life_days": 500.0,
+   "ridge": 15.0,
+   "lookback_days": 1100.0,
+   "xg_weight": 0.6,
+   "shots_weight": 0.0,
+   "off_ratio": 0.0,
+   "total_shrink": 1.0,
+   "level_half_life": 90.0,
+   "ha_half_life": null,
+   "dyn": false,
+   "q_day": 0.0,
+   "q_season": 0.0,
+   "reg_season": 0.0,
+   "q_glob": 2e-06,
+   "promo_map": false
+  }
+ },
+ "M5_EPL": {
+  "EPL": {
+   "name": "M5",
+   "half_life_days": 730.0,
+   "ridge": 25.0,
+   "lookback_days": 1100.0,
+   "xg_weight": 0.6,
+   "shots_weight": 0.0,
+   "off_ratio": 0.0,
+   "total_shrink": 1.0,
+   "level_half_life": 90.0,
+   "ha_half_life": null,
+   "dyn": false,
+   "q_day": 0.0,
+   "q_season": 0.0,
+   "reg_season": 0.0,
+   "q_glob": 2e-06,
+   "promo_map": false
+  }
+ },
+ "M6_ELC": {
+  "ELC": {
+   "name": "M6",
+   "half_life_days": 365.0,
+   "ridge": 10.0,
+   "lookback_days": 1100.0,
+   "xg_weight": 0.6,
+   "shots_weight": 0.8,
+   "off_ratio": 0.0,
+   "total_shrink": 0.85,
+   "level_half_life": null,
+   "ha_half_life": null,
+   "dyn": false,
+   "q_day": 0.0,
+   "q_season": 0.0,
+   "reg_season": 0.0,
+   "q_glob": 2e-06,
+   "promo_map": false
+  }
+ },
+ "M6_EPL": {
+  "EPL": {
+   "name": "M6",
+   "half_life_days": 730.0,
+   "ridge": 40.0,
+   "lookback_days": 1100.0,
+   "xg_weight": 0.6,
+   "shots_weight": 0.0,
+   "off_ratio": 0.0,
+   "total_shrink": 1.0,
+   "level_half_life": 90.0,
+   "ha_half_life": null,
+   "dyn": true,
+   "q_day": 1e-05,
+   "q_season": 0.0,
+   "reg_season": 0.0,
+   "q_glob": 2e-06,
+   "promo_map": false
+  }
+ },
+ "M6b_EPL": {
+  "EPL": {
+   "name": "M6b",
+   "half_life_days": 240.0,
+   "ridge": 100.0,
+   "lookback_days": 1100.0,
+   "xg_weight": 0.6,
+   "shots_weight": 0.0,
+   "off_ratio": 0.0,
+   "total_shrink": 1.0,
+   "level_half_life": null,
+   "ha_half_life": null,
+   "dyn": true,
+   "q_day": 1e-05,
+   "q_season": 0.0,
+   "reg_season": 0.0,
+   "q_glob": 2e-06,
+   "promo_map": false
+  }
+ }
+}

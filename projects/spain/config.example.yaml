@@ -1,0 +1,197 @@
+# 复制为 config.yaml 后按需修改。这里只列常用项；完整默认值见 lpoly/config.py 的 DEFAULTS。
+# 密钥不要写在这里，放 .env。
+# 2026-12-14：本机的 config.yaml 只写了和默认值不同的几项（betting.strategy: s1214、bankroll_scope、odds_api.markets、
+# llm.concurrency 等），见 README 第 7 节末尾“2026-12-14 修复与 s1214”。
+# 2026-12-15：news 段按 /home/claude/audit/decisions_20261215.md 第 1、2 项改了来源（README 第 7 节末尾“2026-12-15 新闻来源”）。
+
+history:
+  seasons: [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]   # 赛季起始年份，2026 = 2026/27
+  current_season: 2026
+
+model:
+  # 基础评分 = 自建模型，只用比赛数据（比分、射正、射门），不用任何博彩赔率
+  half_life_days: 240     # 进球模型的时间衰减半衰期
+  ridge: 2.0              # 进球模型攻防向先验收缩强度
+  xg_blend: 0.4           # 西甲进球模型里 xG 的权重（要 understat.enabled 且 Understat 能访问；2026-12 起取不到，实际不起作用）
+  draw_inflation: {SP1: false, SP2: true}
+  shot_models:            # 射正、射门评分（比进球稳定、记忆更短、按对手强弱校正），和进球模型按权重混合
+    enabled: true
+    split_conversion: true  # 主客队分开的射门 → 进球转化率（西乙主队约高 6%）
+    SP1: {w_sot: 0.2, hl_sot: 180, w_shots: 0.1, hl_shots: 90, stretch: 1.0}   # 进球占 70%
+    SP2: {w_sot: 0.3, hl_sot: 60, w_shots: 0.2, hl_shots: 60, stretch: 1.0}    # 进球占 50%
+  spain:                  # 西班牙专项：比分形状校正，“双方都进球”更常见（胜平负不变），θ 用本模型过去 3 年的样本外预测估计
+    btts_shape: {enabled: true, half_life_days: 365, window_days: 1100, ridge: 0.5, min_matches: 300}
+  team_home_ridge: null   # 各队自己的主场优势（检验过没有稳定改善，默认关）
+  market_ratings:         # 用历史收盘赔率给球队打分（等于跟着庄家走）。默认关闭，打开后它代替上面的自建模型
+    enabled: false
+  model_weight: 1.0       # <1 时再与当场 Pinnacle 去水概率融合。默认 1.0 = 完全按自建模型
+
+adjustments:
+  enabled: true
+  cap_log: 0.25           # 单队 λ 总调整上限 ±25%
+  beta_att: 0.15          # 常规首发“进攻份额”缺阵 → λ 下降系数（ESPN 2019–2026 比赛大名单估计，±0.07）
+  beta_def: 0.36          # 对手常规首发“防守份额”缺阵 → λ 上升系数（±0.06）
+  status_p_out:           # AI 抽取的新闻状态 → 进不了大名单的概率
+    out: 0.95
+    doubtful: 0.5
+    rotation_risk: 0.05    # 轮换的人一般还在替补席上：影响只有缺阵的一两成且不显著（2026-12-09 由 0.4 改）
+  red_card: {enabled: false}        # 没有用西班牙数据验证过
+  rest: {coef_per_day: 0.0}         # 西班牙专项检验：休息天数没有作用
+  team_event_effects: {small: 0.0, medium: 0.0, large: 0.0}   # 换帅等球队事件只记录，不调整
+
+betting:
+  bankroll: 1000          # 模拟盘初始资金（USDC）
+  kelly_fraction: 0.25
+  min_ev: 0.04            # 期望收益率门槛
+  min_edge_pts: 0.025     # 模型概率至少高出市场 2.5 个百分点
+  # 2026-12-08 优化后的规则（README 第 7 节）：开球前约 24 小时、只买“是/大球/第一个队方向”、模型概率 50%–65%
+  model_prob_range: [0.50, 0.65]   # 只下模型概率在这个区间的一边；[0, 1] = 不限制
+  sides: first                     # first = 只买盘口第一个代币；both = 两边都可以
+  kickoff_window_hours: [14, 38]   # 只下离开球 14–38 小时的比赛；null = 不限制
+  min_minutes_to_kickoff: 5        # 不可关闭的保护：离开球不到 5 分钟（或已开球）一律不下，窗口设成 null 也一样
+  # 记在注单上的规则版本。2026-12-14 15:37（北京时间）起 = s1214：s1208 的规则一个参数没改 + 修掉的错误（README 第 7 节末尾）。
+  # perf --strategy s1208 看旧的、perf --strategy s1214 看新的。以后改规则或模型（P2 各项）用新的版本号（s1215 起）
+  strategy: s1214
+  bankroll_scope: strategy         # all = 所有策略的模拟盈亏加在一起（s1208 的口径）；strategy = 只算本版自己的，从 bankroll 起算
+  require_anchor: true    # model_weight < 1 时，没有 Pinnacle 赔率参照的比赛不下注
+  max_spread: 0.10        # 买卖价差超过 10 个点（或单边盘口）不下注
+  pinnacle_filter: none   # Pinnacle 只作参照（显示、记录），不参与判断；not_against = Pinnacle 认为价格不便宜就不下
+  pinnacle_flag_pts: 0.10 # 模型比 Pinnacle 高出 10 个点以上标“差距过大”，赛后单独统计（perf）
+  max_stake_frac_bet: 0.02
+  max_stake_frac_match: 0.04       # 每场上限，扣掉这场已有的未结算注单（2026-12-14 起）
+  max_stake_frac_day: 0.10         # 每日上限，按开球日（马德里时间）分桶，扣掉该开球日已有的未结算注单
+  prefer_maker: true      # 优先挂单（免吃单手续费）
+  taker_window_minutes: 120
+  markets: [moneyline, spreads, totals, team_totals, btts]
+
+review:                   # 大分歧复核（模型比市场高出 threshold_pts 以上时）
+  enabled: true
+  threshold_pts: 0.10
+  paper_stake_usdc: 5     # 复核通过后记模拟单的固定金额
+  llm: true               # 大模型读新闻原文，判断能否解释分歧（每场约 0.01 元）
+  use_pinnacle: true      # 取 Pinnacle 赔率写进备注（每个联赛约 3 credits，缓存 12 小时）
+  pinnacle_check: false   # true = 第 4 步“Pinnacle 和 Polymarket 一致、只有模型偏离”算模型问题；默认只备注
+  max_spread: 0.05
+  min_depth_usdc: 50
+  min_volume_usdc: 1000
+
+polymarket:
+  sport_codes: {SP1: lal, SP2: es2}
+  tag_ids: {SP1: null, SP2: null}   # 自动发现失败时，用 `python main.py dump-sports` 查到后填这里
+  lookahead_days: 8
+  live:
+    enabled: false        # 实盘总开关。打开前请先跑至少 200 笔模拟单
+    max_order_usdc: 20
+    daily_loss_limit_usdc: 50
+
+llm:
+  concurrency: 6          # 同时进行的请求数；遇到 1302 限流会自动降低（2026-12-14 由 3 改为 6）
+  # 按顺序尝试。同名项只需写要改的字段，其余沿用内置默认（见 lpoly/config.py）。
+  # 智谱默认：国内站 https://open.bigmodel.cn/api/paas/v4，模型 glm-5.3-flash，思考等级 max，流式读取。
+  providers:
+    - {name: zhipu, model: glm-5.3-flash, extra_body: {thinking: {type: enabled}, reasoning_effort: max}}
+    # 免费备用：同一个智谱 key 的 glm-4.7-flash。账户没余额或想零成本时改成 enabled: true
+    - {name: zhipu_free, enabled: false}
+    - {name: groq}
+    - {name: gemini}
+    # 本地模型（安装 Ollama 后把 enabled 改为 true）
+    - {name: ollama, enabled: false}
+
+news:
+  lookback_hours: 96
+  max_articles_per_team: 12   # 每队最多交给大模型的媒体文章数（本队官网的相关条目另算、不占名额，排在前面）
+  # 2026-12-15（decisions_20261215.md 第 1、2 项）：新闻和伤停内容不用 robots.txt 点名禁止 AI 爬虫（GPTBot、ClaudeBot、Claude-User 等）
+  # 的网站，也不接 robots.txt 对本工具返回 401 / 403 / 406 的网站；加新来源前逐个核实，不换 User-Agent
+  # news.google.com/robots.txt 对所有访问者都不允许 /rss/search：2026-12-14 起默认关闭（它以前提供了约八成的文章）
+  google_news: false
+  gdelt: false            # 检索接口会带进任何网站的标题；“按文章域名检查 robots”做好之前不用（2026-12-15 起默认关）
+  # 不用的网站：不管从哪个渠道进来都丢掉；已入库的事实不删，聚合时按文章域名排除
+  blocked_domains: [jornadaperfecta.com, marca.com, as.com, mundodeportivo.com]
+  # 预筛：没提到本队本赛季球员名字、也没有名单 / 伤病报告 / 换帅关键词的文章不交给大模型（记 prefilter-skip，以后不再考虑）
+  prefilter: true
+  # 按长度分批（只有标题的每批 batch_titles 篇，有正文的每批 batch_fulltext 篇）：2026-12-14 的对比一致率约 55%，没有打开；
+  # 都是 null 时每批固定 batch_size 篇
+  batch_size: 5
+  batch_titles: null
+  batch_fulltext: null
+  # 大名单保险：同一篇文章给同一支球队判了这么多个“不在大名单”就全部丢弃（多半是女足 / B 队的名单）；0 = 不检查
+  squad_guard_min: 6
+  structured:             # 结构化伤停名单（不用大模型）；扫描前超过 refresh_hours 小时就重新抓
+    enabled: true
+    sources: [futbolfantasy]   # 2026-12-15 起不再用 Biwenger（robots.txt 点名禁止 ClaudeBot）；某个联赛抓到 0 条会写进“数据情况”
+    refresh_hours: 4
+    weight: {biwenger: 0.75, futbolfantasy: 0.8}
+  # 媒体 RSS：按标题 + 开头 300 字里的队名归队。写成 {url, team} 的是专写一队的源：只归这一队，条目先过一线队过滤
+  rss_feeds:
+    - https://okdiario.com/deportes/futbol/feed
+    - https://www.lavozdeasturias.es/sporting1905/index.xml
+    - https://www.lavozdeasturias.es/azulcarbayon/index.xml
+    - https://plazadeportiva.valenciaplaza.com/noticias/rss/plazadeportiva
+    - https://cordobadeporte.com/feed/
+    - https://diariofranjiverde.com/feed/
+    - https://mundobetis.com/feed/
+    - https://www.udlaspalmas.net/feed/
+    - https://www.5maseldescuento.es/feed/
+    - https://www.estadiodeportivo.com/sitemaps/rss.xml
+    - https://www.elsevillista.es/feeds/posts/default?alt=rss
+    - https://www.elespanol.com/rss/deportes/futbol/
+    - {url: https://okdiario.com/diariomadridista/feed, team: Real Madrid}   # 皇马专题：只归皇马
+  # 俱乐部官网 RSS（键是规范名，见 lpoly/teams.py）：只取本次有比赛的球队的；女足、梯队、B 队、基金会、票务等条目先滤掉，
+  # 其余一律归到这家俱乐部，来源等级按官网（1.0）。内置默认值里也是这 22 家：停用某一家写成 `球队: null`，
+  # 全部停用写 `team_feeds: null`（只删掉这里的行不够）
+  team_feeds:
+    Elche: https://www.elchecf.es/rss
+    Getafe: https://www.getafecf.com/rss
+    Levante: https://www.levanteud.com/rss
+    Malaga: https://www.malagacf.com/rss
+    Rayo Vallecano: https://www.rayovallecano.es/rss
+    Valencia: https://www.valenciacf.com/rss
+    Albacete: https://www.albacetebalompie.es/rss
+    Andorra: https://www.fcandorra.com/es/rss
+    Burgos: https://www.burgoscf.es/rss
+    Cadiz: https://www.cadizcf.com/rss
+    Castellon: https://www.cdcastellon.com/feed/
+    Cordoba: https://www.cordobacf.com/rss
+    Eibar: https://www.sdeibar.com/rss
+    Girona: https://www.gironafc.cat/es/rss
+    Granada: https://www.granadacf.es/rss
+    Las Palmas: https://www.udlaspalmas.es/rss
+    Mallorca: https://www.rcdmallorca.es/rss
+    Oviedo: https://www.realoviedo.es/rss
+    Sabadell: https://www.cesabadellfc.com/es/feed/
+    Sporting Gijon: https://www.realsporting.com/rss
+    Tenerife: https://www.clubdeportivotenerife.es/rss
+    Valladolid: https://www.realvalladolid.es/rss
+  # 官网条目“不是一线队”的判断（对分类和标题做不分大小写的正则）；null = 用 lpoly/news/sources.py 的 TEAM_FEED_EXCLUDE
+  team_feed_exclude: null
+  # 官网域名（来源等级 1.0）：默认是 laliga.com、rfef.es + 上面 22 家官网的域名（team_feeds 里的域名也自动按官网算）
+
+football_data_org:
+  competitions: {SP1: PD}       # 免费层不含西乙
+
+apifootball:
+  daily_budget: 90              # 每天最多用 90 次（免费 100 次）
+  seasons: [2022, 2023, 2024]   # 免费层只开放这三个赛季
+
+rfef:
+  enabled: true                 # 2026-12-14 起按日期顺序判断停赛是否服完、用全名对人（README 第 6 节“来源怎么选”）
+  lookback_rounds: 6
+  url_templates:
+    SP1: "https://rfef.es/sites/default/files/sanciones/Primera_Division_J{j}.pdf"
+    SP2: "https://rfef.es/sites/default/files/sanciones/Segunda_Division_J{j}.pdf"   # 西乙文件名若不同请改这里
+
+# Understat 不给自动访问返回数据（2026-12 起）：默认关闭，update 和球员重要度都不再请求它
+understat:
+  enabled: false
+
+odds_api:
+  markets: [h2h, totals]        # 让球数据没有地方使用（2026-12-14 起去掉 spreads，每次每个联赛省 1 credit）；Pinnacle 只作参照
+
+http:
+  # 抓网页 / RSS 前检查 robots.txt。robots_policy：wildcard = 只看对所有访问者（User-agent: *）的规则（默认）；
+  # treat_as_ai = 还要求对 GPTBot / ClaudeBot 等 AI 爬虫也允许（这样 Mundo Deportivo、AS、Marca、Biwenger、football-data.co.uk
+  # 都不能用；口径待定，先不切换）。带 key 的正式接口（The Odds API、football-data.org、Polymarket、智谱）不检查
+  respect_robots: true
+  robots_policy: wildcard
+
+display_tz: Asia/Shanghai       # 报告和命令行输出里的时间一律按这个时区（北京时间）

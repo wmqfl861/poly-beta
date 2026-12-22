@@ -1,0 +1,11 @@
+numpy>=1.26
+scipy>=1.11
+pandas>=2.1
+pydantic>=2.5
+requests>=2.31
+pytest>=8.0
+# 可选：真实数据与实盘
+# soccerdata          # Understat / ClubElo 等抓取
+# py-clob-client-v2   # Polymarket 下单（或新的统一 SDK Polymarket/py-sdk）
+# apscheduler         # 定时任务
+# streamlit           # 看板
