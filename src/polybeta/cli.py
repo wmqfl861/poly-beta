@@ -162,6 +162,10 @@ def run_tests(
     # No test has any business with a wallet, whatever the shell has set.
     safety.blank_wallet(base_env)
     base_env.pop("POLY_ALLOW_LIVE", None)
+    # Side by side, each process keeps to one thread: numpy would start one per processor
+    # in every one of them, and they would mostly wait for each other.
+    for name in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+        base_env.setdefault(name, "1")
     pytest = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
     results: dict[str, int] = {}
     runs: list[tuple[str, str, list[str], Path, dict[str, str]]] = []
@@ -173,7 +177,15 @@ def run_tests(
     for project in chosen:
         results[project.key] = 3
         if project.present:
-            cmd = [*pytest, "--rootdir", str(project.path), project.tests, *extra]
+            cmd = [
+                *pytest,
+                "-p",
+                "polybeta.offline",
+                "--rootdir",
+                str(project.path),
+                project.tests,
+                *extra,
+            ]
             env = {**project.defaults, **base_env, "PYTHONPATH": _pythonpath(project, base_env)}
             title = f"{project.key}（{project.name}）的测试"
             runs.append((project.key, title, cmd, project.path, env))

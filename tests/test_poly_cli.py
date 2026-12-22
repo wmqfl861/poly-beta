@@ -296,3 +296,23 @@ def test_a_project_without_its_settings_warns(monkeypatch, tmp_path, capsys):
     (tmp_path / "spain/main.py").touch()
     cli.run_project(find("spain"), ["perf"], out=io.StringIO(), environ={}, runner=Recorder())
     assert "poly setup" in capsys.readouterr().err
+
+
+def test_offline_plugin_refuses_the_internet_at_once(tmp_path):
+    (tmp_path / "test_net.py").write_text(
+        "import requests, pytest, socket\n"
+        "def test_out():\n"
+        "    with pytest.raises(requests.ConnectionError):\n"
+        "        requests.get('https://example.com', timeout=5)\n"
+        "def test_here():\n"
+        "    with socket.socket() as s:\n"
+        "        s.bind(('127.0.0.1', 0)); s.listen()\n"
+        "        socket.create_connection(s.getsockname(), timeout=5).close()\n",
+        encoding="utf-8",
+    )
+    code = cli._run_quietly(
+        [sys.executable, "-m", "pytest", "-q", "-p", "polybeta.offline", str(tmp_path)],
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
+    )
+    assert code[0] == 0, code[1]
