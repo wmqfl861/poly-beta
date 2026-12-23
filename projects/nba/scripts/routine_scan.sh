@@ -43,6 +43,9 @@
 # replaced by a copy less than half its size (backup_db.py says "backup refused").
 # Runs do not overlap: one that finds another still going after 15 minutes prints
 # "another run is still going: skipped" and stops, with exit status 0 and no report.
+# The run goes on past a step that failed, but ends with exit status 1 when that step was
+# the results (ingest), the scan, the archive's backup or the ledger: a caller that looks
+# only at the status (poly health) then knows that something is missing.
 # Ends by printing the report's path and its first lines, which say how many
 # games and outcomes were checked and how many paper bets each rule made.
 set -uo pipefail
@@ -50,6 +53,7 @@ cd "$(dirname "$0")/.."
 reports=${1:?report directory}
 backup=${2:?backup directory}
 daily=${3:-}
+failed=0
 stamp=$(date -u +%Y-%m-%d-%H%M)
 mkdir -p "$reports" "$backup" data
 
@@ -92,6 +96,7 @@ done
 
 if ! python -m nbapoly ingest --db data/nbapoly.sqlite > data/last_ingest.log 2>&1; then
   echo "ingest failed:"; tail -3 data/last_ingest.log
+  failed=1
 fi
 # The ingest succeeds when only some closing prices could be read, and picks the rest up
 # next time; say so here, so that a source that keeps failing does not go unseen.
@@ -158,6 +163,7 @@ if ! python -m nbapoly scan --bankroll 1000 --hours 48 --db data/nbapoly.sqlite 
     --players --morale --tz Asia/Shanghai \
     > "$report" 2> data/last_scan.err; then
   echo "scan failed:"; tail -5 data/last_scan.err; tail -5 "$report"
+  failed=1
 fi
 
 if [ "$daily" = "--daily" ]; then
@@ -192,8 +198,10 @@ fi
 
 # The archive only grows (some 10 MB a day): past 500 MB the backup says so on a line of its
 # own, with how long the copy took, so that the time to back it up another way is seen coming.
-python scripts/backup_db.py --warn-over 500 data/nbapoly.sqlite "$backup/nbapoly.sqlite" \
-  || echo "archive backup failed"
+if ! python scripts/backup_db.py --warn-over 500 data/nbapoly.sqlite "$backup/nbapoly.sqlite"; then
+  echo "archive backup failed"
+  failed=1
+fi
 
 # The ledger (src/nbapoly/ledger.py): every paper bet on record, settled, rewritten after
 # every scan beside the reports, and every record, bet or not, as CSV for backtesting.
@@ -203,7 +211,9 @@ if python -m nbapoly ledger --db data/nbapoly.sqlite --tz Asia/Shanghai \
   mv -f "$reports/.ledger.csv.tmp" "$reports/模拟盘账本.csv"
 else
   echo "ledger failed:"; tail -3 data/last_ledger.err
+  failed=1
   rm -f "$reports/.ledger.md.tmp" "$reports/.ledger.csv.tmp"
 fi
 echo "report: $report"
 sed -n '1,3p' "$report"
+exit "$failed"

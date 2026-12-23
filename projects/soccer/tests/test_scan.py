@@ -172,6 +172,15 @@ def test_bids_and_quotes_are_dated_by_when_the_books_were_in(store):
     assert store.rows("SELECT DISTINCT at FROM quotes")[0]["at"] == stamp(M.before(19.9))
 
 
+def test_a_second_look_half_a_day_later_is_none(store):
+    market = M.Market()
+    scan(store, market, M.before(34), ["es2"])
+    scan(store, market, M.before(20), ["es2"])
+    scan(store, market, M.before(16), ["es2"])
+    rows = store.rows("SELECT slot, later FROM quotes WHERE yes=? ORDER BY slot", (BTTS.yes,))
+    assert [r["later"] is None for r in rows] == [True, False]
+
+
 def test_a_match_that_began_while_the_books_were_read_is_left_alone(store):
     scan(store, M.Market(), M.before(0.3), ["es2"], lambda: M.before(-0.05))
     assert not store.rows("SELECT 1 FROM quotes") and not bets(store)

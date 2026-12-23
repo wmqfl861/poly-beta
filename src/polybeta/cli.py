@@ -10,10 +10,14 @@
     poly verify [项目...]        核对各项目的代码和配置有没有变过（前向检验靠它们不变）；
                                  改动是有意的，就加 --update 重新登记
     poly import <项目> <zip>     把一个项目的代码包原样放进来，先查有没有 key
+    poly results [项目...]       各项目模拟盘的成绩，用同一把尺子算
+    poly health                  哪些定时命令上次没跑好、哪些很久没跑（有问题时退出码 1）
+    poly backup <目录> [项目...] 把各项目的账本备份一份，不让过期的副本盖掉新的
+    poly restore <目录> [项目...] 这里没有的账本从备份取回来（已有的不动）
     poly setup                   把现行前向检验用的设置放进各项目的 config.yaml（已有的不动）
     poly doctor                  检查 Python、依赖、.env 里配了哪些 key（只列名字）
 
-<项目> 是 nba、england、spain、germany、italy、france，也可以用联赛名，例如 epl、laliga、
+<项目> 是 soccer、nba、england、spain、germany、italy、france，也可以用联赛名，例如 epl、laliga、
 bundesliga、serie-a、ligue1、英超、西甲。
 
 Each project's command runs as its own process, from ``projects/<项目>/`` (so its
@@ -31,11 +35,12 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Sequence, TextIO
 
 from . import env as envmod
-from . import importer, integrity, safety
+from . import importer, integrity, safety, upkeep
 from .registry import PROJECTS, ROOT, Project, find
 
 Runner = Callable[..., int]
@@ -131,7 +136,11 @@ def run_project(
     child_env["PATH"] = os.pathsep.join(
         [str(Path(sys.executable).parent), environ.get("PATH", os.defpath)]
     )
-    return runner(project_command(project, argv), cwd=project.path, env=child_env)
+    began = datetime.now(timezone.utc)
+    code = runner(project_command(project, argv), cwd=project.path, env=child_env)
+    if not {"-h", "--help"} & set(argv):
+        upkeep.note_run(project.key, argv, began, code)
+    return code
 
 
 def run_tests(
@@ -354,6 +363,24 @@ def main(
         return bring_in(args[1:], out=out)
     if args[0] == "setup":
         return setup(out=out)
+    if args[0] == "health":
+        return upkeep.health(out=out)
+    if args[0] in ("results", "backup", "restore"):
+        words = args[1:]
+        if args[0] != "results" and not words:
+            print(f"用法：poly {args[0]} <目录> [项目...]", file=out)
+            return 2
+        folder = Path(words.pop(0)).expanduser() if args[0] != "results" else None
+        projects = upkeep.chosen(words, PROJECTS)
+        if isinstance(projects, str):
+            print(f"不认识的项目：{projects}", file=out)
+            return 2
+        if folder is not None:
+            step = upkeep.backup if args[0] == "backup" else upkeep.restore
+            return step(folder, projects, out=out)
+        from .results import results
+
+        return results(projects, out=out)
     if args[0] == "doctor":
         return doctor(out=out, environ=environ)
     project = find(args[0])

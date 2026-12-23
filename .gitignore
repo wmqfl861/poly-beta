@@ -17,8 +17,12 @@ projects/*/data/*
 !projects/italy/data/pm_combo.json
 projects/*/reports/
 projects/*/logs/
+/logs/
 projects/*/config.yaml
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
 *.db
+*.sqlite.*
+*.db.*
+*.mark

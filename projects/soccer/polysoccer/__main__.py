@@ -36,7 +36,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--db", type=Path, default=DATA / "soccer.sqlite", help="记录存在哪个文件")
     parser.add_argument("--leagues", type=_leagues, default=list(LEAGUES), help="只看这些联赛，逗号分隔")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("scan", help="看一遍未来 36 小时的比赛，记报价和模拟注单（每 30 到 60 分钟跑一次）")
+    commands.add_parser("scan", help="看一遍未来 36 小时的比赛，记报价和模拟注单（每 3 小时跑一次）")
     commands.add_parser("settle", help="补收盘价、查挂单成交、按 Polymarket 的结算结清（每天一两次）")
     show = commands.add_parser("report", help="成绩：价格往不往算出来的方向走、模拟注单赚不赚")
     show.add_argument("--version", default=VERSION, help=f"看哪个规则编号的样本（现在是 {VERSION}）")

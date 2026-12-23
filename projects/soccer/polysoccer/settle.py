@@ -26,8 +26,10 @@ MOVED = 1.0
 """Hours: a quote taken when kickoff stood elsewhere says nothing about this close."""
 MIN_SHARES = 5.0
 UNANSWERED = timedelta(days=7)
-"""A question refused for this long is not asked again. A bid whose trades cannot be had is
-written off: whether it was bought will never be known, so it counts neither way."""
+"""A question still refused this long after the match is not asked again, if the source had an answer to
+another one in the same run: when it refuses them all, the fault is in how they are asked.
+A bid whose trades cannot be had is written off: whether it was bought will never be known,
+so it counts neither way."""
 BATCH = 200
 
 
@@ -37,9 +39,11 @@ class Patience:
 
     def __init__(self) -> None:
         self.used = 0
+        self.any_answer = False
 
     def answered(self) -> None:
         self.used = 0
+        self.any_answer = True
 
     def failed(self, error: Unavailable) -> None:
         self.used += 1 if isinstance(error, Refused) else 5
@@ -80,10 +84,11 @@ def _closes(store: Store, client: Client, now: datetime, done: Settled, max_requ
     rows = store.rows(
         "SELECT c.yes, m.kickoff, EXISTS(SELECT 1 FROM bets b WHERE b.yes=c.yes) AS bet"
         " FROM contracts c JOIN matches m ON m.key=c.match"
-        " WHERE c.close IS NULL AND c.close_from IS NULL AND m.kickoff < ? ORDER BY bet DESC, m.kickoff",
+        " WHERE c.close IS NULL AND c.close_from IS NULL AND m.kickoff < ? ORDER BY bet DESC, m.kickoff DESC",
         (stamp(now),),
     )
     asked, patience = 0, Patience()
+    hopeless = []
     # Every close is saved as it comes in: a scan must not have to wait for all of them.
     for row in rows:
         kickoff = moment(row["kickoff"])
@@ -101,20 +106,21 @@ def _closes(store: Store, client: Client, now: datetime, done: Settled, max_requ
         if patience.over or asked >= max_requests or now < kickoff + timedelta(minutes=20):
             continue
         asked += 1
-        price, wait = None, timedelta(days=2)
         try:
             price = closing_price(client, row["yes"], kickoff)
             patience.answered()
         except Unavailable as error:
             patience.failed(error)
             _say(done, "收盘价", error)
-            if not isinstance(error, Refused):
-                continue
-            wait = UNANSWERED
+            if isinstance(error, Refused) and now > kickoff + UNANSWERED:
+                hopeless.append(row)
+            continue
         if price is not None:
             done.closes += _close(store, row, price, "history", now)
-        elif now > kickoff + wait:
-            _close(store, row, None, "none", now)  # there is none: do not ask again
+        elif now > kickoff + timedelta(days=2):
+            _close(store, row, None, "none", now)  # it never traded: do not ask again
+    for row in hopeless if patience.any_answer else ():
+        _close(store, row, None, "none", now)
 
 
 def _say(done: Settled, what: str, error: Unavailable) -> None:
@@ -162,10 +168,12 @@ def _fills(store: Store, client: Client, now: datetime, done: Settled) -> None:
         "SELECT DISTINCT b.yes, b.version, c.condition, c.no, m.kickoff FROM bets b"
         " JOIN contracts c ON c.yes=b.yes JOIN matches m ON m.key=b.match"
         " WHERE b.state='open' AND m.kickoff < ?"
-        " AND EXISTS(SELECT 1 FROM bets x WHERE x.yes=b.yes AND x.version=b.version AND x.filled IS NULL)",
+        " AND EXISTS(SELECT 1 FROM bets x WHERE x.yes=b.yes AND x.version=b.version AND x.filled IS NULL)"
+        " ORDER BY m.kickoff DESC",
         (stamp(now - timedelta(minutes=30)),),
     )
     patience = Patience()
+    hopeless = []
     for row in rows:
         if patience.over:
             break
@@ -180,12 +188,7 @@ def _fills(store: Store, client: Client, now: datetime, done: Settled) -> None:
             patience.failed(error)
             _say(done, "成交记录", error)
             if isinstance(error, Refused) and now > kickoff + UNANSWERED:
-                done.void += store.change(
-                    "UPDATE bets SET filled=0, state='void', settled_at=? WHERE yes=? AND version=?"
-                    " AND state='open' AND style='make'",
-                    (stamp(now), row["yes"], row["version"]),
-                )
-                store.save()
+                hopeless.append(row)
             continue
         left = STAKE
         for bet in bets:
@@ -205,6 +208,13 @@ def _fills(store: Store, client: Client, now: datetime, done: Settled) -> None:
             store.change("UPDATE bets SET filled=? WHERE id=?", (filled, bet["id"]))
             done.fills += bet["style"] == "make"
         store.save()
+    for row in hopeless if patience.any_answer else ():
+        done.void += store.change(
+            "UPDATE bets SET filled=0, state='void', settled_at=? WHERE yes=? AND version=?"
+            " AND state='open' AND style='make'",
+            (stamp(now), row["yes"], row["version"]),
+        )
+    store.save()
 
 
 def _payouts(store: Store, client: Client, now: datetime, done: Settled) -> None:

@@ -23,10 +23,13 @@ from .store import Store, moment, stamp
 #: it ends up being the closing price.
 SLOTS = (36.0, 24.0, 12.0, 6.0, 3.0, 1.0)
 LAST = len(SLOTS) - 1
-SECOND_LOOK = timedelta(hours=3)
+SECOND_LOOK = timedelta(hours=2.75)
 """The next look at a price, at least this much later, is kept beside the first: what was off
 in one reading must not count as the price coming round (``polybeta.core.evidence``). Hours
-and not minutes, because an order nobody means any more can stand for a while."""
+and not minutes, because an order nobody means any more can stand for a while; a little
+less than three, so that the next of three-hourly scans is not a minute too early."""
+TOO_LATE = timedelta(hours=12)
+"""A second look after this long would leave out most of what the market did in between."""
 
 
 @lru_cache
@@ -186,8 +189,8 @@ def _record_quote(
     if quote.yes.spread is not None and quote.yes.spread <= rules.MAX_SPREAD + 1e-9:
         store.change(
             "UPDATE quotes SET later=?, later_at=? WHERE yes=? AND version=? AND slot>=0 AND later IS NULL"
-            " AND at<=?",
-            (quote.yes.mid, stamp(now), token, VERSION, stamp(now - SECOND_LOOK)),
+            " AND at BETWEEN ? AND ?",
+            (quote.yes.mid, stamp(now), token, VERSION, stamp(now - TOO_LATE), stamp(now - SECOND_LOOK)),
         )
     there = store.rows(
         "SELECT 1 FROM quotes WHERE yes=? AND version=? AND slot=?", (token, VERSION, place)
