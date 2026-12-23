@@ -223,6 +223,14 @@ CREATE TABLE IF NOT EXISTS player_points (
     total   REAL NOT NULL,
     PRIMARY KEY (game, moment, model)
 );
+-- What the own model, fitted before a finished game, expected of its total from the minutes
+-- played (nbapoly.recentform), each worked out once and kept under the model's name.
+CREATE TABLE IF NOT EXISTS own_expected (
+    game      TEXT NOT NULL,
+    model     TEXT NOT NULL,
+    expected  REAL NOT NULL,
+    PRIMARY KEY (game, model)
+);
 -- The rosters the player model read from ESPN at a scan (nbapoly.cli._rosters), as read:
 -- one row a player. A roster naming fewer than minutes.ROSTER_MINIMUM players was not
 -- used, but is kept all the same; a team whose roster could not be read has no rows.
@@ -1394,6 +1402,18 @@ class Store:
                 (model,),
             )
         return {(g, datetime.fromisoformat(m)): (h, a, t) for g, m, h, a, t in rows}
+
+    def own_expected(self, model: str) -> dict[str, float]:
+        """The totals the own model expected of finished games, by ESPN id."""
+        rows = self._db.execute("SELECT game, expected FROM own_expected WHERE model = ?", (model,))
+        return {game: float(expected) for game, expected in rows}
+
+    def record_own_expected(self, expected: Mapping[str, float], model: str) -> None:
+        with self._db:
+            self._db.executemany(
+                "INSERT OR REPLACE INTO own_expected VALUES (?, ?, ?)",
+                [(game, model, value) for game, value in expected.items()],
+            )
 
     def record_news_read(self, evidence: Any, digest: str, reader: str, read: Any) -> None:
         """One reading of the injury news (``nbapoly.newsplay``), kept under its digest."""

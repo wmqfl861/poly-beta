@@ -333,8 +333,12 @@ def make_calls(
     called: Mapping[str, Iterable[str]],
     *,
     bankroll: float,
+    rules: Mapping[str, str] = RULES,
 ) -> tuple[list[OwnCall], int]:
     """Record every game in the window not recorded before whose main lines can be read.
+
+    ``rules`` names the rule of each kind of line to record: ours, or another's that
+    differs in its model only (:mod:`nbapoly.recentform`).
 
     ``called`` gives, by rule, the games recorded under it before. The game cap
     (:data:`MAX_GAME` of ``bankroll``) is on the bets picked for a game, a
@@ -351,7 +355,7 @@ def make_calls(
         if scanned.start is None or not in_window(scanned.start, now):
             continue
         slug = scanned.game.slug
-        due = [kind for kind, rule in RULES.items() if slug not in done.get(rule, set())]
+        due = [kind for kind, rule in rules.items() if slug not in done.get(rule, set())]
         if not due:
             continue
         priced = scanned.own
