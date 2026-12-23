@@ -219,31 +219,30 @@ def test_replays_what_the_rules_would_have_bought():
     assert "一笔也碰不上" in replay_text([], 3)
 
 
-def test_replays_the_offers_that_somebody_took():
-    """Seen from the other side: a bid of 47 that was hit is an offer of 53 that was taken."""
+def test_replays_the_offers_that_must_have_been_there():
+    """Seen from the other side: a bid of 49 that was hit is an offer of 51 that was taken."""
     from polysoccer.report import replay_takes, takes_text
     from polysoccer.rules import STAKE
 
-    def offer(hours: float, price: float, fair: float, seen: float, **changes) -> dict:
-        row = deal(hours, 1 - price, fair=1 - fair, seen_fair=1 - seen, close=1 - 0.52, paid=0.0)
+    def offer(hours: float, price: float, fair: float, **changes) -> dict:
+        row = deal(hours, 1 - price, seen_fair=1 - fair, close=1 - 0.53, paid=0.0)
         return row | {"fee": 0.05 * price * (1 - price), "size": 999.0} | changes
 
-    (row,) = replay_takes([offer(20, 0.50, 0.53, 0.53)])
-    assert (row["price"], row["close"], row["paid"]) == (0.50, pytest.approx(0.52), 1.0)
-    assert row["filled"] * (row["price"] + row["fee"]) == pytest.approx(STAKE)
-    assert not replay_takes([offer(20, 0.50, 0.53, 0.52)])  # not cheap enough yet at the last look
-    assert replay_takes([offer(20, 0.50, 0.53, 0.52)], looked=False)
-    assert not replay_takes([offer(20, 0.50, 0.53, 0.53, stood=False)])  # it may have come later
-    assert replay_takes([offer(20, 0.50, 0.53, 0.53, seen_fair=None, stood=False)], looked=False)
-    assert not replay_takes([offer(20, 0.50, 0.53, 0.53, size=4.9)])
-    assert not replay_takes([offer(20, 0.50, 0.53, 0.53, family="score")])
+    (row,) = replay_takes([offer(20, 0.51, 0.53)])
+    assert (row["price"], row["close"], row["paid"]) == (0.51, pytest.approx(0.53), 1.0)
+    cost = 0.51 + 0.05 * 0.51 * 0.49
+    assert row["filled"] * cost == pytest.approx(STAKE)
+    assert not replay_takes([offer(20, 0.51, 0.527)])  # not cheap enough at the last look, whatever came later
+    assert not replay_takes([offer(20, 0.51, 0.53, stood=False)])  # it may have come later
+    assert not replay_takes([offer(20, 0.50, 0.53)])  # no offer stands at the middle: it did come later
+    assert not replay_takes([offer(20, 0.51, 0.53, seen_mid=None, seen_fair=None, stood=False)])
+    assert not replay_takes([offer(20, 0.51, 0.53, size=4.9)]) and not replay_takes([offer(20, 0.51, 0.53, family="score")])
     # Once per contract, the earliest; what was on offer is known from the trade only.
-    (row,) = replay_takes([offer(9, 0.49, 0.53, 0.53), offer(20, 0.50, 0.53, 0.53, size=10.0)])
-    assert (row["price"], row["filled"]) == (0.50, 10)
-    said = takes_text([offer(20, 0.50, 0.53, 0.53), offer(19, 0.50, 0.53, 0.52, match="b", yes="2")], 3)
-    assert "2 个合约，分在 2 场（一共 3 场）" in said and "1 个合约，分在 1 场（一共 3 场）" in said
-    assert f"到收盘时赚 {100 * (0.52 - 0.5125) / 0.5125:+.1f}" in said
-    assert takes_text([], 3).count("一个也没有") == 2
+    (row,) = replay_takes([offer(9, 0.505, 0.53), offer(20, 0.51, 0.53, size=10.0)])
+    assert (row["price"], row["filled"]) == (0.51, 10)
+    said = takes_text([offer(20, 0.51, 0.53), offer(19, 0.51, 0.53, match="b", yes="2")], 3)
+    assert "2 个合约，分在 2 场（一共 3 场）" in said and f"到收盘时赚 {100 * (0.53 - cost) / cost:+.1f}" in said
+    assert "一个也没有" in takes_text([], 3)
 
 
 def test_an_offer_stood_at_the_look_if_the_price_has_not_moved_since(tmp_path):

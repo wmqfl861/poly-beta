@@ -66,9 +66,15 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
+        if self._missing():
+            self.db.execute("BEGIN IMMEDIATE")  # another run may be opening the same file
+            for name in self._missing():
+                self.db.execute(f"ALTER TABLE bets ADD COLUMN {name} {ADDED[name]}")
+            self.db.commit()
+
+    def _missing(self) -> list[str]:
         have = {row["name"] for row in self.rows("PRAGMA table_info(bets)")}
-        for name in ADDED.keys() - have:
-            self.db.execute(f"ALTER TABLE bets ADD COLUMN {name} {ADDED[name]}")
+        return [name for name in ADDED if name not in have]
 
     def close(self) -> None:
         self.db.close()

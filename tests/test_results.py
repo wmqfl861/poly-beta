@@ -47,6 +47,26 @@ def test_soccer(tmp_path):
     assert bets[0].when == "2026-12-22T09:00:00+00:00" and (views, unusable) == ([], 0)
 
 
+def test_a_soccer_ledger_of_before_offers_were_taken(tmp_path):
+    """Read without the program having opened it since, which is what adds the columns."""
+    from polysoccer.store import Store
+
+    path = tmp_path / "s.sqlite"
+    store = Store(path)
+    store.change("INSERT INTO contracts VALUES('y','n','m','c','half','',NULL,'full',NULL,0,'half','t',0.05,1,0.44,'scan','x',1,'x')")
+    store.add(
+        "bets", version="anchor-2", scan=1, match="m", yes="y", token="y", side="yes", at="x", hours=20, price=0.40,
+        shares=50, fair=0.5, error=0.01, value=0.45, queue=0, filled=50, close=0.44, paid=1.0, state="settled",
+        settled_at="2026-12-21T09:00:00+00:00",
+    )  # fmt: skip
+    for name in ("style", "fee"):
+        store.change(f"ALTER TABLE bets DROP COLUMN {name}")
+    store.save()
+    store.close()
+    (bet,), _, unusable = read("soccer", path)
+    assert (bet.rule, bet.cost, bet.stake, bet.profit, unusable) == ("anchor-2 挂单", 0.40, 20, 30, 0)
+
+
 def test_england(tmp_path):
     from engpoly.storage import DB
 

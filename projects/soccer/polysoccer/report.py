@@ -292,23 +292,26 @@ def replay(trades: Sequence[dict], tick: float = 0.01) -> list[dict]:
     return [r for rows in held.values() if sum(r["filled"] for r in rows) >= MIN_SHARES for r in rows]
 
 
-def replay_takes(trades: Sequence[dict], looked: bool = True) -> list[dict]:
-    """What the rules would have taken, as far as the trades can prove it: the first offer on
-    each contract that was cheap enough and that somebody else took.
+def replay_takes(trades: Sequence[dict]) -> list[dict]:
+    """What the rules would have taken for certain: on each contract the first offer that was
+    cheap enough when the program last looked, and there already.
 
-    ``looked``: only those that the program must have found when it last looked, since the
-    price did not move from then until the trade. Offers that stood there and were never
-    taken by anybody leave no trace, so there were more. The size is that of the trade."""
+    That shows only of offers that somebody else took later on: the price had not moved
+    since the look, and the offer was above it, as every offer in a book is. (One at the
+    middle or below came after the look, and was gone before the next.) Offers that stood
+    there and were never taken by anybody leave no trace, so this is the least there was.
+    The size is that of the trade."""
     held: dict[str, dict] = {}
     for row in sorted(trades, key=lambda r: -r["hours"]):
-        if row["yes"] in held or not bets_on(row["family"]) or (looked and not row["stood"]):
+        if row["yes"] in held or not row["stood"] or not bets_on(row["family"]):
             continue
-        price, fair = 1 - row["bid"], 1 - row["seen_fair" if looked else "fair"]
-        if row["size"] < MIN_SHARES or not worth_taking(fair, price, row["fee"]):
+        if row["size"] < MIN_SHARES or row["bid"] >= row["seen_mid"] - 1e-9:
             continue
-        cost = price + row["fee"]
+        price = 1 - row["bid"]
+        if not worth_taking(1 - row["seen_fair"], price, row["fee"]):
+            continue
         ends = {end: None if row[end] is None else 1 - row[end] for end in ("close", "paid")}
-        held[row["yes"]] = {**row, **ends, "price": price, "filled": min(row["size"], STAKE / cost)}
+        held[row["yes"]] = {**row, **ends, "price": price, "filled": min(row["size"], STAKE / (price + row["fee"]))}
     return list(held.values())
 
 
@@ -324,21 +327,16 @@ def _per_hundred(rows: Sequence[dict], end: str) -> evidence.Estimate:
 
 
 def takes_text(trades: Sequence[dict], matches: int) -> str:
-    said = []
-    for looked, what in (
-        (False, "照现在的规则够便宜、当时真有人吃掉的卖单"),
-        (True, "其中上次看盘到被吃掉之间价格没动过、每 3 小时看一次盘一定吃得到的"),
-    ):
-        rows = replay_takes(trades, looked)
-        if not rows:
-            said.append(f"{what}一个也没有。")
-            continue
-        said.append(
-            f"{what}有 {len(rows)} 个合约，分在 {len({r['match'] for r in rows})} 场（一共 {matches} 场）："
-            f"扣掉手续费，每 100 美元到收盘时赚 {_estimate(_per_hundred(rows, 'close'))} 美元，"
-            f"按最后赔付算 {_estimate(_per_hundred(rows, 'paid'))} 美元。"
-        )
-    return "".join(said) + "没人碰过的卖单在历史里看不到，所以实际能吃到的比这多。"
+    rows = replay_takes(trades)
+    unseen = "没人碰过的卖单历史里看不到，所以这是至少有多少，实际多少不知道。"
+    if not rows:
+        return f"照现在的规则每 3 小时看一次盘，能确定吃得到的一个也没有。{unseen}"
+    return (
+        f"照现在的规则每 3 小时看一次盘，能确定吃得到的有 {len(rows)} 个合约，分在 "
+        f"{len({r['match'] for r in rows})} 场（一共 {matches} 场）：看盘时已经够便宜，后来真被人吃掉，中间价格没动过。"
+        f"扣掉手续费，每 100 美元到收盘时赚 {_estimate(_per_hundred(rows, 'close'))} 美元，"
+        f"按最后赔付算 {_estimate(_per_hundred(rows, 'paid'))} 美元。{unseen}"
+    )
 
 
 def replay_text(trades: Sequence[dict], matches: int) -> str:

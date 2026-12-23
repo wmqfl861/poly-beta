@@ -140,10 +140,12 @@ def _soccer(path: Path) -> Iterator[Bet | View | None]:
         path,
         "SELECT b.*, c.close_at FROM bets b JOIN contracts c ON c.yes=b.yes WHERE b.state='settled'",
     ):
-        cost = r["price"] + r["fee"]
+        # A file that only the program of before offers were taken has opened knows bids only.
+        taken = "style" in r.keys() and r["style"] == "take"
+        cost = r["price"] + (r["fee"] if taken else 0.0)
         spent = r["filled"] * cost
         known = max(r["settled_at"] or "", r["close_at"] or "")
-        rule = f"{r['version']} {'吃单' if r['style'] == 'take' else '挂单'}"
+        rule = f"{r['version']} {'吃单' if taken else '挂单'}"
         yield _bet(rule, r["match"], cost, spent, r["filled"] * r["paid"] - spent, r["close"], known)
 
 

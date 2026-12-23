@@ -104,11 +104,11 @@ def test_exact_scores_are_not_bet_on():
 
 
 # ----------------------------------------------------------------------- offers
-def test_takes_an_offer_a_cent_below_the_fitted_price_fee_included():
-    """51 cents and 1.25 of fee: at 53.25 a cent is left, at 53.2 it is not."""
-    assert take(quote(0.50, 0.532), 10) is None
-    bet = take(quote(0.50, 0.5325), 10)
-    assert (bet.style, bet.side, bet.price, bet.value) == ("take", "yes", 0.51, 0.5325)
+def test_takes_an_offer_half_a_cent_below_the_fitted_price_fee_included():
+    """51 cents and 1.25 of fee: at 52.75 half a cent is left, at 52.7 it is not."""
+    assert take(quote(0.50, 0.527), 10) is None
+    bet = take(quote(0.50, 0.5275), 10)
+    assert (bet.style, bet.side, bet.price, bet.value) == ("take", "yes", 0.51, 0.5275)
     assert bet.fee == pytest.approx(0.05 * 0.51 * 0.49)
     assert bet.shares * (bet.price + bet.fee) == pytest.approx(rules.STAKE)
 
@@ -146,7 +146,7 @@ def test_offers_are_left_alone_where_bids_are():
 def test_an_offer_can_be_worth_it_in_a_book_of_ordinary_width():
     """The rule must not be there in name only: with FAR in the way, how wide may a book be?"""
     widest = {
-        mid: max((h for h in (0.005, 0.01, 0.015, 0.02, 0.025) if take(quote(mid, mid + rules.FAR - 0.0001, half=h), 10)), default=0)
+        mid: max((h for h in (0.005, 0.01, 0.015, 0.02, 0.025, 0.03) if take(quote(mid, mid + rules.FAR - 0.0001, half=h), 10)), default=0)
         for mid in (0.1, 0.3, 0.5, 0.7)
     }
-    assert widest == {0.1: 0.02, 0.3: 0.015, 0.5: 0.015, 0.7: 0.015}
+    assert widest == {0.1: 0.025, 0.3: 0.02, 0.5: 0.02, 0.7: 0.02}

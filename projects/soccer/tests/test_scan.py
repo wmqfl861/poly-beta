@@ -138,6 +138,28 @@ def test_a_file_begun_when_there_were_only_bids_goes_on(tmp_path):
     kept.close()
 
 
+def test_an_old_file_can_be_opened_by_many_at_once(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from polysoccer import store as W
+
+    old = W.SCHEMA.replace(" style TEXT NOT NULL DEFAULT 'make',", "").replace(" fee REAL NOT NULL DEFAULT 0,", "")
+    for n in range(8):
+        path, together = tmp_path / f"{n}.sqlite", Barrier(6)
+        db = sqlite3.connect(path)
+        db.execute("PRAGMA journal_mode=WAL")
+        db.executescript(old)
+        db.close()
+
+        def begin(_, path=path, together=together):
+            together.wait()
+            W.Store(path).close()
+
+        with ThreadPoolExecutor(6) as pool:
+            assert len(list(pool.map(begin, range(6)))) == 6
+
+
 def test_never_bets_the_other_side_of_an_earlier_bid(store):
     market = M.Market(half=0.005)
     market.half = {"first-to-score-home": 0.03}

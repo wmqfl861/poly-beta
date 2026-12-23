@@ -47,13 +47,14 @@ FAR = 0.04
 """A gap that no book with both sides has been seen to have (3.2 cents was the widest of 448,
 2026-12-23): the contract is misread, or somebody knows something."""
 
-TAKE_EDGE = 0.01
-"""How far below the fitted price an offer must be, fee included, to be taken. This is the
-fitted price itself and not TRUST of the gap: by that measure no more than one offer in 60
-days would do, even if every book were as narrow as it can be. Of the offers this far below
-that somebody took, the close bore out 1.4 cents before the fee, and the fee is 0.9; what is
-left is all from the first two thirds of the matches, and nothing in the last. Whether it
-pays is therefore open, and what the record of the offers is for."""
+TAKE_EDGE = 0.005
+"""How far below the fitted price an offer must be, fee included, to be taken: as little as
+can be asked without a loss on record, so that there is something to take. In the study at
+least 75 offers in 61 of 865 matches would have been taken, and the close came out even (0.8
+cents gained, 1.0 of fee). At a cent there are 21, too few to ever tell; at a quarter of a
+cent the close is half a cent short, clear of zero. So nothing says that taking pays, and
+to find out is what these records are for. It is measured against the fitted price itself:
+with a cent left of TRUST of the gap no more than one offer in 60 days would do."""
 
 UNTRIED = ("score",)
 """Families that are priced and recorded but not bet on: the study leaves exact scores out."""
@@ -64,7 +65,7 @@ STAKE = 20.0
 BIDS_END = 1.25
 """Hours before kickoff at which resting bids run out: line-ups come out after. The bids
 are orders with an end time, so no scan has to come by at that moment. No offer is taken
-after it either: those that were lost 0.6 cents by the close."""
+after it either: those that others took were 0.65 cents short of their cost at the close."""
 
 
 @dataclass(frozen=True)

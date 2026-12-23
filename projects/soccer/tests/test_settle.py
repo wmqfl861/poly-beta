@@ -474,7 +474,7 @@ def test_report_says_how_far_the_price_came(store):
     assert {r["slot"] for r in rows} == {1}  # the last look is the close, not a start
     assert R._came_round(rows, "close").value == pytest.approx(0.5, abs=0.06)
     text = R.report(store)
-    assert "单队进球" in text and "样本不够（1/100 场）" in text and "| 吃单 | 0 |" in text and "| 挂单 | " in text
+    assert "单队进球" in text and "样本不够（1/100 场）" in text and "| 吃单 | " in text and "| 挂单 | " in text
 
 
 def test_what_goes_back_by_the_next_look_is_not_counted(store):
