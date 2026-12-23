@@ -1,0 +1,15 @@
+{
+ "source": "2026-12-23 在 poly-beta 里新写，用共用规则 polybeta.core",
+ "files": {
+  "polysoccer/__init__.py": "4678c02c83229ff7ce5b0cbf912a6a0bd508fd2ec708442456ea1c109ec0cec1",
+  "polysoccer/__main__.py": "9f2439566c2d8ea1340261dff434f2b980d081022daa84de6891f78175d6192a",
+  "polysoccer/contracts.py": "689a80ef2a6f018f312c0024951944ddafda991274cf8b4c454cfe3523563760",
+  "polysoccer/model.py": "2d9904bf9dc602aabd687b08f846d94ccf90c35e2fff947d73c40d965a18dbf6",
+  "polysoccer/report.py": "fceb224b853d064c94911b1fcc23d6c4f9875e1ebfa63368049da60254975bce",
+  "polysoccer/rules.py": "5e228e7e754f888c171a1cc4ec1ca74de4bb1a9940aad840a51d465a5a9a331c",
+  "polysoccer/scan.py": "7fc643b7e46ad851adb714ec4756f31a4b6f6b5849a1d9870cd4f069624c614d",
+  "polysoccer/settle.py": "727f8a0ebd6d8c84bf737b41e8cfbbdc344c8d4cf9c0598ffe9d7d1e60b373ac",
+  "polysoccer/store.py": "183bfa2b13ecd571c16ab437c151e7d446600e3b4fc47a9759fd27db2e76fa68",
+  "polysoccer/study.py": "ecdda23b2f3f8743985ca03eeb059262dea879165ef63a71b5f2b540c0bed9cf"
+ }
+}

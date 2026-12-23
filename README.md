@@ -22,7 +22,8 @@ poly-beta/
     ├── spain/            西甲、西乙（包 lpoly）
     ├── germany/          德甲、德乙（包 blpoly）
     ├── italy/            意甲、意乙（包 calcio_edge）
-    └── france/           法甲、法乙（包 ligue_poly）
+    ├── france/           法甲、法乙（包 ligue_poly）
+    └── soccer/           上面十个联赛，从市场价出发的新程序（包 polysoccer）
 ```
 
 每个项目放在 `projects/<项目>/` 下，自己的代码、文档、`data/`、`reports/` 都在里面。安装、依赖、密钥、测试命令、入口和实盘保护是统一的。2026-12-23 起各项目的内部代码也在改，改了什么看 `CHANGELOG.md`；改动前的版本留在分支 `archive/before-optimization-2026-12-23`，照样能跑。
@@ -72,7 +73,17 @@ poly nba --help                                               # 全部命令
 
 代码从 nba-poly 的 `claude/updates`（397f3ec）同步过来，之后在这里继续改。
 
-### 足球五个联赛
+### 足球：新程序
+
+```bash
+poly soccer scan      # 十个联赛一起看，用主盘给同场其他盘口定价，记模拟注单
+poly soccer settle    # 收盘价、挂单成交、结算
+poly soccer report    # 成绩
+```
+
+不需要 key，也不需要设置。做法、规则和依据在 `projects/soccer/README.md`。
+
+### 足球：旧的五个项目（对照）
 
 ```bash
 poly england scan --bet --mode paper   # 英格兰：update、fit、odds、news、scan、paper-session、shadow、settle、status……
@@ -102,6 +113,7 @@ poly france watch --once               # 法国：update、fit、news、scan、w
 | germany | `blpoly/paper.py` 的 `RULESET` | 3 |
 | italy | 账本里的规则名 | RULE_GEN v2 |
 | france | `ligue_poly.SAMPLE_ID`，每一行信号和账本都带着 | 2026-12-23 |
+| soccer | `polysoccer.VERSION`，每次扫描、每个报价和每笔注单都带着 | anchor-1 |
 
 每份旧样本到哪个版本为止、为什么换，记在 `docs/samples.md`。
 

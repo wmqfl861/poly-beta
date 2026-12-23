@@ -1,0 +1,124 @@
+from __future__ import annotations
+
+import market as M
+import pytest
+from polysoccer import VERSION, scan as S
+from polysoccer.scan import scan
+from polysoccer.store import moment, stamp
+
+from polybeta.core import Unavailable
+
+BTTS = M.LISTINGS["btts"]
+
+
+def bets(store):
+    return [dict(r) for r in store.rows("SELECT * FROM bets ORDER BY id")]
+
+
+def test_records_the_match_its_prices_and_a_bet(store):
+    market = M.Market()
+    market.shift = {"btts": -0.09}
+    seen = scan(store, market, M.before(20), ["es2"])
+    assert (seen.matches, seen.priced, seen.takes, seen.bids) == (1, 1, 1, 0) and not seen.problems
+    (match,) = store.rows("SELECT * FROM matches")
+    assert (match["key"], match["league"], match["kickoff"]) == (M.KEY, "es2", stamp(M.KICKOFF))
+    (bet,) = bets(store)
+    assert (bet["version"], bet["style"], bet["side"], bet["yes"]) == (VERSION, "take", "yes", BTTS.yes)
+    assert bet["filled"] == bet["shares"] and bet["state"] == "open"
+    assert bet["fair"] == pytest.approx(market.true[BTTS.yes], abs=0.01)
+    assert "双方" in seen.lines[0] or "Both Teams" in seen.lines[0]
+    # Only the thin markets are quoted; the main ones are what they are compared with.
+    kinds = {r["family"] for r in store.rows("SELECT DISTINCT family FROM contracts")}
+    assert kinds == {"team_over", "btts", "spread", "half", "score", "first"}
+    (anchor,) = store.rows("SELECT * FROM anchors")
+    assert anchor["home"] == pytest.approx(M.TRUE.home, abs=0.03) and anchor["miss"] < 0.01
+
+
+def test_one_purchase_per_contract(store):
+    market = M.Market()
+    market.shift = {"btts": -0.09}
+    for hours in (20, 19, 10):
+        scan(store, market, M.before(hours), ["es2"])
+    assert len(bets(store)) == 1
+
+
+def test_quotes_are_kept_once_per_stretch_and_the_last_one_replaced(store):
+    market = M.Market()
+    for hours in (30, 28, 20, 0.9, 0.4):
+        scan(store, market, M.before(hours), ["es2"])
+    rows = store.rows("SELECT slot, hours FROM quotes WHERE yes=? ORDER BY slot", (BTTS.yes,))
+    assert [(r["slot"], round(r["hours"], 2)) for r in rows] == [(0, 30), (1, 20), (5, 0.4)]
+    assert [S.slot(h) for h in (36, 24.1, 24, 12, 6, 3, 1, 0.3)] == [0, 0, 1, 2, 3, 4, 5, 5]
+
+
+def test_only_matches_in_reach(store):
+    assert scan(store, M.Market(), M.before(40), ["es2"]).matches == 0
+    assert scan(store, M.Market(), M.before(0.1), ["es2"]).matches == 0
+    assert scan(store, M.Market(M.events(live=True)), M.before(5), ["es2"]).matches == 0
+
+
+def test_a_bid_stands_moves_and_is_withdrawn(store):
+    market = M.Market()
+    market.half = {"btts": 0.03}
+    market.shift = {"btts": -0.07}
+    scan(store, market, M.before(20), ["es2"])
+    scan(store, market, M.before(19), ["es2"])
+    (first,) = bets(store)
+    assert first["style"] == "make" and first["until"] is None and first["filled"] is None
+    market.shift = {"btts": -0.09}  # the market slips by two cents, the bid follows
+    seen = scan(store, market, M.before(18), ["es2"])
+    old, new = bets(store)
+    assert seen.withdrawn == 1 and old["until"] == stamp(M.before(18)) and new["until"] is None
+    assert new["price"] == pytest.approx(old["price"] - 0.02)
+    scan(store, market, M.before(1), ["es2"])  # line-ups
+    assert bets(store)[1]["until"] == stamp(M.before(1)) and len(bets(store)) == 2
+
+
+def test_never_bets_the_other_side_of_an_earlier_bid(store):
+    market = M.Market()
+    market.half = {"btts": 0.03}
+    market.shift = {"btts": -0.07}
+    scan(store, market, M.before(20), ["es2"])
+    market.shift = {"btts": 0.12}
+    scan(store, market, M.before(18), ["es2"])
+    (only,) = bets(store)
+    assert only["side"] == "yes" and only["until"] is not None
+
+
+def test_bids_are_withdrawn_when_the_match_cannot_be_priced(store):
+    market = M.Market()
+    market.half = {"btts": 0.03}
+    market.shift = {"btts": -0.07}
+    scan(store, market, M.before(20), ["es2"])
+    market.half["draw"] = 0.1
+    seen = scan(store, market, M.before(19), ["es2"])
+    assert seen.priced == 0 and seen.withdrawn == 1 and seen.skipped["胜平负报价不全"] == 1
+
+
+def test_a_league_that_cannot_be_read_is_said(store):
+    market = M.Market()
+    market.broken = {"events 12"}
+    seen = scan(store, market, M.before(20), ["epl", "es2", "bun"])
+    assert seen.priced == 1 and len(seen.problems) == 2
+    assert "英超" in seen.problems[0] and "德甲" in seen.problems[1]
+    assert store.rows("SELECT note FROM scans")[0]["note"].count("；") == 1
+
+
+def test_without_books_nothing_is_recorded(store):
+    market = M.Market()
+    market.broken = {"books"}
+    with pytest.raises(Unavailable):
+        scan(store, market, M.before(20), ["es2"])
+
+
+def test_a_new_kickoff_is_followed(store):
+    market = M.Market()
+    scan(store, market, M.before(20), ["es2"])
+    store.change("UPDATE contracts SET close=0.4, close_from='scan'")
+    listed = M.events(startTime="2027-01-20T17:30:00Z")
+    for event in listed:
+        for item in event["markets"]:
+            item["gameStartTime"] = "2027-01-20 17:30:00+00"
+    scan(store, M.Market(listed), M.before(-30), ["es2"])
+    assert moment(store.rows("SELECT kickoff FROM matches")[0]["kickoff"]).day == 20
+    assert not store.rows("SELECT 1 FROM contracts WHERE close IS NOT NULL")
