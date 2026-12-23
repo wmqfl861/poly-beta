@@ -6,6 +6,7 @@ list means that Polymarket has nothing, which is a different thing to act on.
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
@@ -48,17 +49,23 @@ class Client:
     ) -> None:
         self.session = session or requests.Session()
         self.pause, self.tries, self.timeout, self.sleep = pause, tries, timeout, sleep
-        self._last = 0.0
+        self._turn, self._next = threading.Lock(), 0.0
+
+    def _wait(self) -> None:
+        """Questions leave ``pause`` seconds apart, however many threads ask them."""
+        with self._turn:
+            now = time.monotonic()
+            at = max(now, self._next)
+            self._next = at + self.pause
+        if at > now:
+            self.sleep(at - now)
 
     def _json(self, url: str, *, params: Any = None, body: Any = None, missing_ok: bool = False) -> Any:
         problem = ""
         for attempt in range(self.tries):
             if attempt:
                 self.sleep(2.0**attempt)
-            wait = self.pause - (time.monotonic() - self._last)
-            if wait > 0:
-                self.sleep(wait)
-            self._last = time.monotonic()
+            self._wait()
             try:
                 if body is None:
                     answer = self.session.get(url, params=params, timeout=self.timeout)
@@ -189,11 +196,14 @@ class Client:
                 raise Refused(f"prices-history: more than {max_pages} pages")
         return sorted(out.items())
 
-    def trades(self, condition: str, since: float, *, max_pages: int = 40) -> list[dict]:
-        """Every trade of a market since a moment: ``time``, ``token``, ``price``, ``size``,
-        ``side``; oldest first. Raises when the pages run out before that moment."""
+    def trades(
+        self, market: str, since: float, *, event: bool = False, size: int = 500, max_pages: int = 40
+    ) -> list[dict]:
+        """Every trade of a market since a moment, or of all markets of an event: ``time``,
+        ``token``, ``price``, ``size``, ``side`` of whoever took the offer; oldest first.
+        Raises when the pages run out before that moment."""
         out: list[dict] = []
-        params: dict[str, Any] = {"condition": condition, "limit": 500}
+        params: dict[str, Any] = {"event_id" if event else "condition": market, "limit": size}
         for _ in range(max_pages):
             page = self._json(f"{DATA}/v2/trades", params=params)
             rows = page.get("data") if isinstance(page, Mapping) else page

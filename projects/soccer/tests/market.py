@@ -56,7 +56,8 @@ class Market:
         self.half: dict[str, float] = {}
         self.width = half
         self.paid: dict[str, float] = {}
-        self.history: dict[str, list[tuple[int, float]]] = {}
+        self.minutes_kept = True
+        """Whether the price history still has minute prices of the match."""
         self.done: dict[str, list[dict]] = {}
         self.broken: set[str] = set()
         self.refused: set[str] = set()
@@ -65,6 +66,16 @@ class Market:
         items = list(LISTINGS.values())
         self.true = dict(zip([i.yes for i in items], model.prices([i.contract for i in items], TRUE), strict=True))
         self.end = {i.yes: name for name, i in LISTINGS.items()}
+        # The main markets stood where they belong all along; the others are up to the test.
+        hours = (*range(42, 0, -1), 0.4, 0.2)
+        self.history: dict[str, list[tuple[int, float]]] = {
+            i.yes: [(int(before(h).timestamp()), self.true[i.yes]) for h in hours] for i in items if i.contract.anchors
+        }
+
+    def quoted(self, hours: float, *tokens: str) -> dict[str, list[tuple[int, float]]]:
+        """A price history of one moment for each of them, or for all, at what they are worth."""
+        moment = int(before(hours).timestamp())
+        return {t: [(moment, round(self.true[t], 3))] for t in tokens or self.true}
 
     def _check(self, what: str) -> None:
         if what in self.broken:
@@ -98,16 +109,21 @@ class Market:
         self._check("payouts")
         return {t: self.paid[t] for t in tokens if t in self.paid}
 
-    def prices(self, token: str, start: float, end: float) -> list[tuple[int, float]]:
+    def prices(self, token: str, start: float, end: float, *, bucket: int = 60) -> list[tuple[int, float]]:
         self.asked.append(("prices", token))
         self._check("prices")
         if token in self.refused:
             raise Refused("prices: HTTP 400")
+        if bucket == 60 and not self.minutes_kept:
+            return []
         return [(t, p) for t, p in self.history.get(token, []) if start <= t <= end]
 
-    def trades(self, condition: str, since: float) -> list[dict]:
+    def trades(self, condition: str, since: float, *, event: bool = False) -> list[dict]:
         self.asked.append(("trades", condition))
         self._check("trades")
+        if event:
+            mine = {str(m["conditionId"]) for e in EVENTS if str(e["id"]) == condition for m in e["markets"]}
+            return [t for c in sorted(mine) for t in self.done.get(c, []) if t["time"] >= since]
         if condition in self.refused:
             raise Refused("trades: more than 40 pages")
         return [t for t in self.done.get(condition, []) if t["time"] >= since]

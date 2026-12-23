@@ -11,4 +11,4 @@ scores) should cost. A bet is a disagreement between Polymarket's own markets.
 #: The rules in ``rules.py``, the model in ``model.py`` and the way of closing and settling
 #: together. Everything recorded carries it, and a report counts one version only: any
 #: change that could alter a price, a bet or its settlement gets a new one.
-VERSION = "anchor-1"
+VERSION = "anchor-2"

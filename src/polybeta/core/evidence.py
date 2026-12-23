@@ -102,6 +102,26 @@ def movement(
     return Estimate(slope, error, count, len(x))
 
 
+def slopes(
+    y: Sequence[float], xs: Sequence[Sequence[float]], groups: Sequence[Hashable], weights: Sequence[float]
+) -> list[Estimate]:
+    """What each of ``xs`` adds to ``y`` when the others are held, through the origin."""
+    top, x, w = np.asarray(y, float), np.column_stack([np.asarray(v, float) for v in xs]), np.asarray(weights, float)
+    keep = np.isfinite(top) & np.isfinite(x).all(axis=1)
+    top, x, w = top[keep], x[keep], w[keep]
+    names = [g for g, k in zip(groups, keep, strict=True) if k]
+    square = x.T @ (w[:, None] * x)
+    if len(top) <= x.shape[1] or np.linalg.matrix_rank(square) < x.shape[1]:
+        return [EMPTY] * x.shape[1]
+    inverse = np.linalg.inv(square)
+    found = inverse @ (x.T @ (w * top))
+    left = w * (top - x @ found)
+    scores = np.column_stack([_sums(column * left, names)[0] for column in x.T])
+    count = len(scores)
+    spread = inverse @ (scores.T @ scores) @ inverse * (count / (count - 1) if count > 1 else math.nan)
+    return [Estimate(float(b), math.sqrt(v), count, len(top)) for b, v in zip(found, np.diag(spread), strict=True)]
+
+
 def verdict(
     estimate: Callable[[np.ndarray], Estimate],
     groups: Sequence[Hashable],

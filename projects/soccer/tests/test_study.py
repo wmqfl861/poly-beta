@@ -1,0 +1,174 @@
+"""``poly soccer study``: matches that are over, from the price history and the trades made."""
+
+from __future__ import annotations
+
+import market as M
+import pytest
+from polysoccer import __main__ as cli
+from polysoccer import history
+from polysoccer import study as T
+
+BTTS, HOME = M.LISTINGS["btts"], M.LISTINGS["team-total-home-1pt5"]
+NOW = M.before(-24)
+
+
+def over(**prices: float) -> M.Market:
+    """The match when it is done, its thin markets at what they are worth all along, except
+    for what ``prices`` says of their moments: (hours, cents off)."""
+    market = M.Market(M.events(ended=True))
+    for name, item in M.LISTINGS.items():
+        moments = prices.get(name.replace("-", "_"), [(42, 0.0)])
+        hours = [h for h in (*range(42, 0, -1), 0.4, 0.2)]
+        off = {h: [o for start, o in moments if h <= start][-1] for h in hours}
+        market.history[item.yes] = [(int(M.before(h).timestamp()), market.true[item.yes] + off[h]) for h in hours]
+    return market
+
+
+def run(market, folder, now=NOW, **more) -> T.Study:
+    return T.study(market, folder, now, leagues=["es2"], readers=2, **more)
+
+
+def rows(result: T.Study, item, hours: float) -> list[dict]:
+    return [r for r in result.rows if r["yes"] == item.yes and r["hours"] == hours]
+
+
+def test_measures_what_came_after(tmp_path):
+    """Three cents off, and half way back in the last four hours."""
+    result = run(over(btts=[(42, -0.03), (4, -0.015)]), tmp_path)
+    assert (result.listed, result.matches, result.empty, result.problems) == (1, 1, 0, [])
+    assert {r["hours"] for r in result.rows} == set(T.HORIZONS)
+    for hours in (24, 12):
+        (row,) = rows(result, BTTS, hours)
+        assert row["fair"] - row["mid"] == pytest.approx(0.03, abs=0.003)
+        assert row["later"] == pytest.approx(row["mid"]) and row["close"] - row["mid"] == pytest.approx(0.015)
+    assert not any(r["family"] == "score" for r in result.rows)
+
+
+def test_half_an_offer_is_left_out_and_said_so(tmp_path):
+    """No bid at all until ten hours before: the history reads half the offer."""
+    half = -M.Market().true[BTTS.yes] / 2
+    result = run(over(btts=[(42, half), (10, 0.0)]), tmp_path)
+    assert not rows(result, BTTS, 24) and not rows(result, BTTS, 12) and rows(result, BTTS, 6)
+    assert result.left_out["价格多半只有一边挂单，不能用（个）"] == 3
+    result = run(over(btts=[(42, 0.0), (1, half)]), tmp_path / "close")
+    assert rows(result, BTTS, 24)[0]["close"] is None
+
+
+def test_a_main_market_with_half_an_offer_does_not_spoil_the_match(tmp_path):
+    market = over()
+    (some,) = [i for n, i in M.LISTINGS.items() if i.contract.kind == "over" and i.contract.line == 3.5 and i.contract.anchors]
+    market.history[some.yes] = [(t, p / 2) for t, p in market.history[some.yes]]
+    (row,) = rows(run(market, tmp_path), BTTS, 24)
+    assert row["fair"] == pytest.approx(market.true[BTTS.yes], abs=0.005)
+
+
+def trade(hours: float, token: str, side: str, price: float, size: float = 10) -> dict:
+    return {"time": int(M.before(hours).timestamp()), "token": token, "side": side, "price": price, "size": size}
+
+
+def test_trades_are_seen_from_the_side_that_was_not_in_a_hurry(tmp_path):
+    market = over(btts=[(42, 0.0), (2, 0.02)])
+    market.paid = {BTTS.yes: 1.0}
+    market.done[BTTS.condition] = [
+        trade(20, BTTS.yes, "BUY", 0.53),  # somebody bid 0.47 for no
+        trade(19, BTTS.yes, "SELL", 0.49),  # somebody bid 0.49 for yes
+        trade(18, BTTS.no, "BUY", 0.51),  # the same
+        trade(40, BTTS.yes, "BUY", 0.53),  # before a scan would have seen it
+        trade(1, BTTS.yes, "BUY", 0.53),  # bids have run out
+        trade(-1, BTTS.yes, "BUY", 0.53),
+    ]
+    one, two, three = run(market, tmp_path).trades
+    true = market.true[BTTS.yes]
+    assert (one["side"], one["bid"]) == ("no", pytest.approx(0.47)) and (two["side"], two["bid"]) == ("yes", 0.49)
+    assert one["fair"] == pytest.approx(1 - true, abs=0.005) and one["close"] == pytest.approx(1 - true - 0.02)
+    assert two["fair"] == pytest.approx(true, abs=0.005) and two["close"] == pytest.approx(true + 0.02)
+    assert {k: three[k] for k in ("side", "bid", "fair", "close", "fee")} == pytest.approx(
+        {k: two[k] for k in ("side", "bid", "fair", "close", "fee")}
+    )
+    assert one["mid"] == pytest.approx(1 - true) and two["mid"] == pytest.approx(true)
+    assert one["fee"] == pytest.approx(0.05 * 0.53 * 0.47)
+
+
+def test_what_was_read_is_kept(tmp_path):
+    market = over()
+    run(market, tmp_path)
+    market.asked.clear()
+    market.broken = {"prices", "trades"}
+    assert run(market, tmp_path).matches == 1
+    assert not [a for a in market.asked if a[0] in ("prices", "trades")]
+
+
+def test_what_could_not_be_read_is_said(tmp_path):
+    market = over()
+    market.broken = {"prices"}
+    result = run(market, tmp_path)
+    assert result.matches == 0 and len(result.problems) == 1 and M.KEY in result.problems[0]
+
+
+def test_a_match_without_prices_is_counted_as_such(tmp_path):
+    market = over()
+    market.history = {}
+    result = run(market, tmp_path)
+    assert (result.listed, result.matches, result.empty) == (1, 0, 1) and not result.rows
+
+
+def test_never_asks_for_minutes(tmp_path):
+    """They are gone after a week, and what is gone comes back as nothing, not as an error."""
+    market = over()
+    market.minutes_kept = False
+    assert run(market, tmp_path).matches == 1
+
+
+def test_only_the_days_asked_for(tmp_path):
+    market = over()
+    assert run(market, tmp_path, M.before(-24 * 90)).listed == 0
+    asked = [a[1] for a in market.asked if a[0] == "events"]
+    assert asked and all(f["end_date_min"] == "2027-01-11T00:00:00Z" for f in asked)
+
+
+def test_the_finest_price_that_is_left():
+    from datetime import timedelta
+
+    assert [history.bucket(NOW - timedelta(days=d), NOW) for d in (1, 5, 7, 57, 70)] == [60, 60, 300, 300, 1800]
+
+
+def test_prints_what_it_found(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "DATA", tmp_path)
+    market = over(btts=[(42, -0.03), (4, -0.015)])
+    market.done[BTTS.condition] = [trade(20, BTTS.yes, "BUY", 0.53)]
+    assert cli.main(["--leagues", "es2", "study"], market, NOW) == 0
+    out = capsys.readouterr().out
+    assert "24 小时" in out and "双方进球" in out
+
+
+def test_trades_by_how_cheap_they_were():
+    """One busy contract counts once in each band, whatever number of trades it had."""
+    from polysoccer.report import trades_table
+
+    deal = {"side": "yes", "fair": 0.50, "bid": 0.488, "close": 0.50, "paid": 1.0, "fee": 0.012}
+    rows = [{**deal, "match": "a", "yes": "1"}] * 9 + [
+        {**deal, "match": "a", "yes": "2", "close": 0.48, "paid": 0.0},
+        {**deal, "match": "b", "yes": "3", "close": None, "paid": 0.0},
+        {**deal, "match": "b", "yes": "3", "bid": 0.52, "paid": 0.0},
+    ]
+    dearer, cheaper = trades_table(rows)[2:]
+    assert dearer.startswith("| 比它还贵 | 1 | 1 | -2.0 |")
+    assert cheaper.startswith("| 1 到 1.5 分 | 2 | 3 | +0.2 |")
+    assert "| 1.2 |" in cheaper
+
+
+def test_how_far_to_trust_the_fitted_price():
+    """What the rules take for granted comes out of the trades again."""
+    import numpy as np
+    from polysoccer.report import trust
+
+    rng = np.random.default_rng(2)
+    rows = []
+    for n in range(3000):
+        half, gap = rng.choice([0.005, 0.01, 0.015, 0.02]), rng.normal(0, 0.01)
+        close = 0.5 + 0.3 * gap - 0.3 * half + rng.normal(0, 0.01)
+        rows.append({"match": n // 6, "yes": n, "side": "yes", "bid": 0.5 - half, "mid": 0.5, "fair": 0.5 + gap, "close": close})
+    spread, gap = trust(rows)
+    assert spread.value == pytest.approx(0.7, abs=3 * spread.error) and spread.error < 0.03
+    assert gap.value == pytest.approx(0.3, abs=3 * gap.error) and gap.error < 0.03
+    assert trust([])[0].n == 0

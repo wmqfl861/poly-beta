@@ -221,7 +221,7 @@ PROJECTS: tuple[Project, ...] = (
         source="2026-12-23 在 poly-beta 里新写，用共用规则 polybeta.core",
         python_paths=(".",),
         requires=("numpy", "requests"),
-        sample="polysoccer.VERSION = anchor-1；会改变价格、下注或结算的改动换一个编号，report 只算一个编号",
+        sample="polysoccer.VERSION = anchor-2；会改变价格、下注或结算的改动换一个编号，report 只算一个编号",
     ),
 )
 

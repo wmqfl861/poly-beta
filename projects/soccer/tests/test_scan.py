@@ -19,30 +19,23 @@ def bets(store):
 
 
 def test_records_the_match_its_prices_and_a_bet(store):
-    market = M.Market()
-    market.shift = {"btts": -0.12}
+    market = M.Market(half=0.005)
+    market.half = {"btts": 0.03}
+    market.shift = {"btts": -0.03}
     seen = scan(store, market, M.before(20), ["es2"])
-    assert (seen.matches, seen.priced, seen.takes, seen.bids) == (1, 1, 1, 0) and not seen.problems
+    assert (seen.matches, seen.priced, seen.bids) == (1, 1, 1) and not seen.problems
     (match,) = store.rows("SELECT * FROM matches")
     assert (match["key"], match["league"], match["kickoff"]) == (M.KEY, "es2", stamp(M.KICKOFF))
     (bet,) = bets(store)
-    assert (bet["version"], bet["style"], bet["side"], bet["yes"]) == (VERSION, "take", "yes", BTTS.yes)
-    assert bet["filled"] == bet["shares"] and bet["state"] == "open"
+    assert (bet["version"], bet["side"], bet["yes"]) == (VERSION, "yes", BTTS.yes)
+    assert bet["filled"] is None and bet["until"] is None and bet["state"] == "open"
     assert bet["fair"] == pytest.approx(market.true[BTTS.yes], abs=0.01)
     assert "双方" in seen.lines[0] or "Both Teams" in seen.lines[0]
     # Only the thin markets are quoted; the main ones are what they are compared with.
-    kinds = {r["family"] for r in store.rows("SELECT DISTINCT family FROM contracts")}
+    kinds = {r["family"] for r in store.rows("SELECT DISTINCT c.family FROM quotes JOIN contracts c USING(yes)")}
     assert kinds == {"team_over", "btts", "spread", "half", "score", "first"}
     (anchor,) = store.rows("SELECT * FROM anchors")
     assert anchor["home"] == pytest.approx(M.TRUE.home, abs=0.03) and anchor["miss"] < 0.01
-
-
-def test_one_purchase_per_contract(store):
-    market = M.Market()
-    market.shift = {"btts": -0.12}
-    for hours in (20, 19, 10):
-        scan(store, market, M.before(hours), ["es2"])
-    assert len(bets(store)) == 1
 
 
 def test_quotes_are_kept_once_per_stretch_and_the_last_one_replaced(store):
@@ -61,14 +54,14 @@ def test_only_matches_in_reach(store):
 
 
 def test_a_bid_stands_moves_and_is_withdrawn(store):
-    market = M.Market()
+    market = M.Market(half=0.005)
     market.half = {"btts": 0.03}
-    market.shift = {"btts": -0.07}
+    market.shift = {"btts": -0.01}
     scan(store, market, M.before(20), ["es2"])
     scan(store, market, M.before(19), ["es2"])
     (first,) = bets(store)
-    assert first["style"] == "make" and first["until"] is None and first["filled"] is None
-    market.shift = {"btts": -0.09}  # the market slips by two cents, the bid follows
+    assert first["until"] is None and first["filled"] is None
+    market.shift = {"btts": -0.03}  # the market slips by two cents, the bid follows
     seen = scan(store, market, M.before(18), ["es2"])
     old, new = bets(store)
     assert seen.withdrawn == 1 and old["until"] == stamp(M.before(18)) and new["until"] is None
@@ -78,20 +71,20 @@ def test_a_bid_stands_moves_and_is_withdrawn(store):
 
 
 def test_never_bets_the_other_side_of_an_earlier_bid(store):
-    market = M.Market()
+    market = M.Market(half=0.005)
     market.half = {"btts": 0.03}
-    market.shift = {"btts": -0.07}
+    market.shift = {"btts": -0.03}
     scan(store, market, M.before(20), ["es2"])
-    market.shift = {"btts": 0.12}
+    market.shift = {"btts": 0.03}
     scan(store, market, M.before(18), ["es2"])
     (only,) = bets(store)
     assert only["side"] == "yes" and only["until"] is not None
 
 
 def test_bids_are_withdrawn_when_the_match_cannot_be_priced(store):
-    market = M.Market()
+    market = M.Market(half=0.005)
     market.half = {"btts": 0.03}
-    market.shift = {"btts": -0.07}
+    market.shift = {"btts": -0.03}
     scan(store, market, M.before(20), ["es2"])
     market.half["draw"] = 0.1
     seen = scan(store, market, M.before(19), ["es2"])
@@ -132,12 +125,12 @@ def test_without_books_nothing_is_recorded(store):
 
 
 def with_bid(store):
-    market = M.Market()
+    market = M.Market(half=0.005)
     market.half = {"btts": 0.03}
-    market.shift = {"btts": -0.07}
+    market.shift = {"btts": -0.03}
     scan(store, market, M.before(20), ["es2"])
     (bid,) = bets(store)
-    assert bid["style"] == "make" and bid["until"] is None
+    assert bid["until"] is None
     return market
 
 
@@ -164,9 +157,9 @@ def test_bids_in_leagues_that_were_not_read_stand(store):
 
 
 def test_bids_and_quotes_are_dated_by_when_the_books_were_in(store):
-    market = M.Market()
+    market = M.Market(half=0.005)
     market.half = {"btts": 0.03}
-    market.shift = {"btts": -0.07}
+    market.shift = {"btts": -0.03}
     scan(store, market, M.before(20), ["es2"], lambda: M.before(19.9))
     assert bets(store)[0]["at"] == stamp(M.before(19.9)) and bets(store)[0]["hours"] == pytest.approx(19.9)
     assert store.rows("SELECT DISTINCT at FROM quotes")[0]["at"] == stamp(M.before(19.9))

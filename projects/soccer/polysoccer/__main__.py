@@ -16,7 +16,7 @@ from .contracts import LEAGUES
 from .scan import scan
 from .settle import settle
 from .store import Store
-from .study import HORIZONS, study
+from .study import PAUSE, study
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 
@@ -42,7 +42,7 @@ def _parser() -> argparse.ArgumentParser:
     show.add_argument("--version", default=VERSION, help=f"看哪个规则编号的样本（现在是 {VERSION}）")
     old = commands.add_parser("study", help="用已经踢完的比赛检验同一件事（要读很多历史价，断了可以接着跑）")
     old.add_argument("--days", type=int, default=60)
-    old.add_argument("--matches", type=int, default=200, help="最多看多少场（从最近的开始）")
+    old.add_argument("--matches", type=int, help="最多看多少场（从最近的开始），不写就全看；每场约 3 秒")
     return parser
 
 
@@ -55,16 +55,11 @@ def _problems(problems: list[str]) -> int:
 def main(argv: Sequence[str] | None = None, client: Client | None = None, now: datetime | None = None) -> int:
     args = _parser().parse_args(argv)
     clock = None if now else lambda: datetime.now(UTC)
-    client, now = client or Client(), now or datetime.now(UTC)
+    client = client or Client(pause=PAUSE if args.command == "study" else 0.1)
+    now = now or datetime.now(UTC)
     if args.command == "study":
         result = study(client, DATA / "study", now, days=args.days, leagues=args.leagues, limit=args.matches)
-        print(f"# 历史检验：{result.matches} 场\n")
-        for hours in HORIZONS:
-            rows = [r for r in result.rows if r["hours"] == hours]
-            if rows:
-                print(f"## 开球前 {hours} 小时\n\n" + "\n".join(report.movement_table(rows)) + "\n")
-        if result.rows:
-            print(report.MOVEMENT_NOTE)
+        print(report.study_text(result))
         return _problems(result.problems)
     if args.command != "scan" and not args.db.exists():
         print(f"没有这个记录文件：{args.db}（先跑 poly soccer scan）", file=sys.stderr)
@@ -77,7 +72,8 @@ def main(argv: Sequence[str] | None = None, client: Client | None = None, now: d
         if args.command == "settle":
             done = settle(store, client, now)
             print(
-                f"收盘价 {done.closes} 个，挂单成交 {done.fills} 笔、没成交 {done.unfilled} 笔"
+                f"收盘价 {done.closes} 个"
+                f"{f'（另有 {done.unsound} 个只有一边挂单，不算）' if done.unsound else ''}，挂单成交 {done.fills} 笔、没成交 {done.unfilled} 笔"
                 f"{f'、查不到作废 {done.void} 笔' if done.void else ''}，"
                 f"有结果的合约 {done.paid} 个（还在等 {done.waiting} 个），结清注单 {done.bets} 笔"
             )
@@ -90,7 +86,7 @@ def main(argv: Sequence[str] | None = None, client: Client | None = None, now: d
             return 2
         print(
             f"{seen.matches} 场在 36 小时内开球，{seen.priced} 场定了价；"
-            f"新报价 {seen.quotes} 条，吃单 {seen.takes} 笔，挂单 {seen.bids} 笔，撤单 {seen.withdrawn} 笔"
+            f"新报价 {seen.quotes} 条，挂单 {seen.bids} 笔，撤单 {seen.withdrawn} 笔"
         )
         for line in seen.lines:
             print(line)
