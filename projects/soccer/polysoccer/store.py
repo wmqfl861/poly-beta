@@ -32,13 +32,17 @@ CREATE TABLE IF NOT EXISTS quotes(
   PRIMARY KEY(yes, version, slot));
 CREATE TABLE IF NOT EXISTS bets(
   id INTEGER PRIMARY KEY, version TEXT NOT NULL, scan INTEGER NOT NULL, match TEXT NOT NULL,
-  yes TEXT NOT NULL, token TEXT NOT NULL, side TEXT NOT NULL,
-  at TEXT NOT NULL, until TEXT, hours REAL NOT NULL, price REAL NOT NULL, shares REAL NOT NULL,
+  yes TEXT NOT NULL, token TEXT NOT NULL, side TEXT NOT NULL, style TEXT NOT NULL DEFAULT 'make',
+  at TEXT NOT NULL, until TEXT, hours REAL NOT NULL, price REAL NOT NULL, fee REAL NOT NULL DEFAULT 0, shares REAL NOT NULL,
   fair REAL NOT NULL, error REAL NOT NULL, value REAL NOT NULL, queue REAL NOT NULL,
   filled REAL, close REAL, paid REAL, state TEXT NOT NULL DEFAULT 'open', settled_at TEXT);
 CREATE INDEX IF NOT EXISTS bets_by_match ON bets(match);
 CREATE INDEX IF NOT EXISTS contracts_by_match ON contracts(match);
 """
+
+ADDED = {"style": "TEXT NOT NULL DEFAULT 'make'", "fee": "REAL NOT NULL DEFAULT 0"}
+"""Columns of ``bets`` that a file begun under anchor-2 does not have yet. It only knew bids,
+which pay no fee, so what is filled in is what was meant."""
 
 
 def stamp(moment: datetime) -> str:
@@ -62,6 +66,15 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(SCHEMA)
+        if self._missing():
+            self.db.execute("BEGIN IMMEDIATE")  # another run may be opening the same file
+            for name in self._missing():
+                self.db.execute(f"ALTER TABLE bets ADD COLUMN {name} {ADDED[name]}")
+            self.db.commit()
+
+    def _missing(self) -> list[str]:
+        have = {row["name"] for row in self.rows("PRAGMA table_info(bets)")}
+        return [name for name in ADDED if name not in have]
 
     def close(self) -> None:
         self.db.close()

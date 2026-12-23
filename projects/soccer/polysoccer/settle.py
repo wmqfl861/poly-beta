@@ -221,7 +221,8 @@ def _fills(store: Store, client: Client, now: datetime, done: Settled) -> None:
             break
         kickoff = moment(row["kickoff"])
         bets = store.rows(
-            "SELECT * FROM bets WHERE yes=? AND version=? ORDER BY at, id", (row["yes"], row["version"])
+            "SELECT * FROM bets WHERE yes=? AND version=? AND style='make' ORDER BY at, id",
+            (row["yes"], row["version"]),
         )
         try:
             trades = client.trades(row["condition"], moment(bets[0]["at"]).timestamp())
@@ -253,7 +254,7 @@ def _fills(store: Store, client: Client, now: datetime, done: Settled) -> None:
     for row in hopeless if patience.any_answer else ():
         done.void += store.change(
             "UPDATE bets SET filled=0, state='void', settled_at=? WHERE yes=? AND version=?"
-            " AND state='open'",
+            " AND state='open' AND style='make'",
             (stamp(now), row["yes"], row["version"]),
         )
     store.save()

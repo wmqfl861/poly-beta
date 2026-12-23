@@ -136,7 +136,7 @@ def test_contracts_without_an_answer_do_not_hold_up_the_rest(store):
 
 def many_bids(store, market: M.Market) -> list[str]:
     """The bid of ``with_bid`` on every contract."""
-    (row,) = store.rows("SELECT * FROM bets")
+    (row,) = store.rows("SELECT * FROM bets WHERE style='make'")
     fields = {k: row[k] for k in row.keys() if k not in ("id", "yes", "token")}
     others = [i for i in M.LISTINGS.values() if not i.contract.anchors and i.yes != FIRST.yes]
     known = {r["yes"] for r in store.rows("SELECT yes FROM contracts")}
@@ -404,6 +404,52 @@ def test_one_stake_in_all_however_often_the_bid_moved(store):
     assert sum(r["filled"] * r["price"] for r in rows) == pytest.approx(STAKE)
 
 
+def with_offer(store) -> M.Market:
+    """An offer taken and a bid beside it, on the same contract."""
+    market = M.Market(half=0.005)
+    market.half = {"first-to-score-home": 0.01}
+    market.shift = {"first-to-score-home": -0.035}
+    scan(store, market, M.before(20), ["es2"])
+    return market
+
+
+def by_style(store) -> dict[str, dict]:
+    return {r["style"]: dict(r) for r in store.rows("SELECT * FROM bets")}
+
+
+def test_an_offer_is_bought_whatever_the_trades_say(store):
+    """And neither it nor the bid counts against the other's stake."""
+    market = with_offer(store)
+    before = by_style(store)["take"]
+    market.done[FIRST.condition] = [trade(15, FIRST.yes, "SELL", 0.01, 999)]
+    market.paid = {FIRST.yes: 1.0}
+    market.history[FIRST.yes] = [(int(M.before(0.3).timestamp()), market.true[FIRST.yes])]
+    done = settle(store, market, M.before(-3))
+    now = by_style(store)
+    assert done.fills == 1 and done.bets == 2 and {r["state"] for r in now.values()} == {"settled"}
+    assert now["take"]["filled"] == before["shares"] and now["make"]["filled"] * now["make"]["price"] == pytest.approx(STAKE)
+    head, _, taken, bid = R.bet_table(R.bet_rows(store))
+    assert head.startswith("| 方式 |") and taken.startswith("| 吃单 | 1 | 0 | 0 | 1 | 1 |") and bid.startswith("| 挂单 | 1 | 0 | 0 | 1 | 1 |")
+    row = now["take"]
+    assert R.closing_value([row]).value == pytest.approx(market.true[FIRST.yes] - row["price"] - row["fee"])
+    cost = row["price"] + row["fee"]
+    assert f"{100 * (1 - cost) / cost:+.1f}" in taken
+
+
+def test_an_offer_settles_when_the_trades_of_the_bid_cannot_be_had(store):
+    market = with_offer(store)
+    market.broken = {"trades"}
+    market.paid = {FIRST.yes: 0.0}
+    settle(store, market, M.before(-3))
+    now = by_style(store)
+    assert now["take"]["state"] == "settled" and now["take"]["paid"] == 0 and now["make"]["state"] == "open"
+    market.broken = set()
+    others = many_bids(store, market)
+    market.refused = {FIRST.condition}
+    assert len(others) > 1 and settle(store, market, M.before(-8 * 24)).void == 1
+    assert by_style(store)["take"]["state"] == "settled"
+
+
 def test_trouble_with_one_source_leaves_the_rest(store):
     market, _ = with_bid(store)
     market.broken = {"trades", "prices"}
@@ -428,7 +474,7 @@ def test_report_says_how_far_the_price_came(store):
     assert {r["slot"] for r in rows} == {1}  # the last look is the close, not a start
     assert R._came_round(rows, "close").value == pytest.approx(0.5, abs=0.06)
     text = R.report(store)
-    assert "单队进球" in text and "样本不够（1/100 场）" in text and "| 挂单 | 没成交 |" in text
+    assert "单队进球" in text and "样本不够（1/100 场）" in text and "| 吃单 | " in text and "| 挂单 | " in text
 
 
 def test_what_goes_back_by_the_next_look_is_not_counted(store):
@@ -481,18 +527,18 @@ def test_a_bets_verdict_counts_it_from_when_its_close_came_in():
     for match in range(150):
         day = f"2026-12-{10 + (match % 2 or match >= 100):02d}T00:00:00+00:00"
         value = 0.05 if day[8:10] == "10" else -0.4
-        rows.append({"match": match, "state": "settled", "filled": 40, "price": 0.5, "paid": 0.5,
+        rows.append({"match": match, "state": "settled", "filled": 40, "price": 0.5, "fee": 0.0, "style": "make", "paid": 0.5,
                      "close": 0.5 + value + 0.001 * (match % 3), "settled_at": "2026-12-10T00:00:00+00:00",
                      "close_at": day})  # fmt: skip
     early = [r for r in rows if r["close_at"][8:10] == "10"]
-    assert len(early) == 50 and "样本不够（50/100 场）" in R.bet_table(early)[2]
+    assert len(early) == 50 and "样本不够（50/100 场）" in R.bet_table(early)[3]
     more = [dict(r, match=r["match"] + 1000) for r in early]
-    assert "有优势（第 100 场时）" in R.bet_table([*early, *more])[2]
-    assert "有优势（第 100 场时）" in R.bet_table([*rows, *more])[2]  # what came later changes nothing
+    assert "有优势（第 100 场时）" in R.bet_table([*early, *more])[3]
+    assert "有优势（第 100 场时）" in R.bet_table([*rows, *more])[3]  # what came later changes nothing
 
 
 def test_a_bid_counts_for_what_was_bought():
-    row = {"price": 0.4, "match": "a"}
+    row = {"price": 0.4, "fee": 0.0, "match": "a"}
     rows = [{**row, "filled": 5, "close": 0.45}, {**row, "filled": 50, "close": 0.39, "match": "b"}]
     assert R.closing_value(rows).value == pytest.approx((5 * 0.05 - 50 * 0.01) / 55)
 

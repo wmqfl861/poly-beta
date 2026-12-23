@@ -31,6 +31,7 @@ def test_soccer(tmp_path):
     store.add("bets", **common, side="yes", filled=40, close=0.44, paid=1.0, state="settled")
     store.add("bets", **common, side="yes", filled=50, close=None, paid=0.0, state="settled")
     store.add("bets", **common, side="yes", filled=0, state="unfilled")
+    store.add("bets", **common, side="yes", style="take", fee=0.012, filled=50, close=0.44, paid=1.0, state="settled")
     store.add(
         "contracts", yes="y1", no="n1", match="m1", condition="c", kind="btts", side="", period="full",
         listed=0, family="btts", title="t", rate=0.05, exponent=1, close=0.44, close_at="2026-12-22T09:00:00+00:00",
@@ -38,10 +39,32 @@ def test_soccer(tmp_path):
     store.change("UPDATE bets SET settled_at='2026-12-21T09:00:00+00:00'")
     store.save()
     store.close()
-    bets, views, unusable = read("soccer", path)
-    assert [(b.rule, b.stake, b.close) for b in bets] == [("v1", 16, 0.44), ("v1", 20, None)]
+    (*bets, taken), views, unusable = read("soccer", path)
+    assert [(b.rule, b.stake, b.close) for b in bets] == [("v1 挂单", 16, 0.44), ("v1 挂单", 20, None)]
+    assert (taken.rule, taken.cost, taken.stake) == ("v1 吃单", pytest.approx(0.412), pytest.approx(20.6))
+    assert taken.profit == pytest.approx(50 - 20.6)
     assert bets[0].profit == pytest.approx(40 - 16) and bets[1].profit == pytest.approx(-20)
     assert bets[0].when == "2026-12-22T09:00:00+00:00" and (views, unusable) == ([], 0)
+
+
+def test_a_soccer_ledger_of_before_offers_were_taken(tmp_path):
+    """Read without the program having opened it since, which is what adds the columns."""
+    from polysoccer.store import Store
+
+    path = tmp_path / "s.sqlite"
+    store = Store(path)
+    store.change("INSERT INTO contracts VALUES('y','n','m','c','half','',NULL,'full',NULL,0,'half','t',0.05,1,0.44,'scan','x',1,'x')")
+    store.add(
+        "bets", version="anchor-2", scan=1, match="m", yes="y", token="y", side="yes", at="x", hours=20, price=0.40,
+        shares=50, fair=0.5, error=0.01, value=0.45, queue=0, filled=50, close=0.44, paid=1.0, state="settled",
+        settled_at="2026-12-21T09:00:00+00:00",
+    )  # fmt: skip
+    for name in ("style", "fee"):
+        store.change(f"ALTER TABLE bets DROP COLUMN {name}")
+    store.save()
+    store.close()
+    (bet,), _, unusable = read("soccer", path)
+    assert (bet.rule, bet.cost, bet.stake, bet.profit, unusable) == ("anchor-2 挂单", 0.40, 20, 30, 0)
 
 
 def test_england(tmp_path):

@@ -190,7 +190,9 @@ def test_scan_whitelist_shadow_report_and_ledger_split(tmp_path, monkeypatch):
     assert (rows.loc[rows["shadow"] == 1, "accepted"] == 0).all() and rows["tier"].notna().all()
     # 账本：开球后记录 → 推荐组与影子组都有入场行，报表能拆开
     kick = pd.Timestamp(res["signal_list"][0]["kickoff"]).to_pydatetime()
-    hist = pd.DataFrame({"league": ["F1"], "date": [pd.Timestamp(kick.date())], "home": ["Lyon"], "away": ["Monaco"],
+    # 赛果按巴黎日期记；UTC 23 点以后开球时，巴黎已经是第二天
+    day = pd.Timestamp(pd.Timestamp(kick).tz_convert("Europe/Paris").date())
+    hist = pd.DataFrame({"league": ["F1"], "date": [day], "home": ["Lyon"], "away": ["Monaco"],
                          "hg": [2.0], "ag": [1.0]})
     up = ledger.update(conn, cfg, hist, offline=True, now=kick + timedelta(hours=3))
     assert up["settle"]["settled"] > 0
