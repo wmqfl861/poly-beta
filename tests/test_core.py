@@ -102,6 +102,13 @@ def test_market_payouts():
     last_price = _market(["0.62", "0.38"], umaResolutionStatus="resolved")
     assert market_payouts(last_price) == {"a": 0.62, "b": 0.38}
     assert market_payouts({"closed": True}) == {}
+    # Half each is a price too: it waits while Polymarket says it has not resolved.
+    for name in ("umaResolutionStatus", "resolutionStatus"):
+        for status in ("active", "proposed", "disputed"):
+            assert market_payouts(_market(["0.5", "0.5"], **{name: status})) == {}
+        assert market_payouts(_market(["0.5", "0.5"], **{name: "resolved"})) == {"a": 0.5, "b": 0.5}
+    for odd in (["NaN", "NaN"], ["1.5", "-0.5"], ["0", "0"], ["1", "1"]):
+        assert market_payouts(_market(odd, resolutionStatus="resolved")) == {}
     assert market_payouts(_market(["1", "0"], positionIds='["p", "q"]'))["q"] == 0.0
 
 

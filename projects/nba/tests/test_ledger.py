@@ -10,7 +10,7 @@ from records import fill
 from test_cli import rockets_win_by, run_with, scan_inputs
 
 from nbapoly import HttpError, Store
-from nbapoly.ledger import CSV_COLUMNS, Line, lines
+from nbapoly.ledger import CSV_COLUMNS, Line, lines, unscored
 from nbapoly.liveplayers import RULE as PLAYERS_RULE
 from nbapoly.ownmodel import SPREAD_RULE, TOTAL_RULE
 from nbapoly.playertotals import RULE as PLAYERS_TOTAL_RULE
@@ -200,9 +200,12 @@ def test_a_game_that_is_called_off_pays_half(tmp_path):
         assert (line.result, line.score) == ("五五开", None)
         assert abs(line.profit - (line.bet.shares * 0.5 - line.bet.stake)) < 1e-9
     waiting = {line.bet.token_id for line in found if line.settled and line.result == "未赛"}
-    assert waiting and set(prices.payouts_asked[0]) == waiting | set(prices.paid)
+    asked = {token for call in prices.payouts_asked for token in call}
+    assert waiting and asked == waiting | set(prices.paid)
+    prices.payouts_asked.clear()
     ingest(db, prices, start + timedelta(hours=33))
-    assert set(prices.payouts_asked[1]) == waiting  # what is settled is not asked again
+    # What is settled is not asked again.
+    assert {token for call in prices.payouts_asked for token in call} == waiting
     status, text = run_with(["ledger", "--db", str(db)])
     assert status == 0 and "五五开" in text and "每份拿回 0.5 美元" in text
 
@@ -221,6 +224,21 @@ def test_the_run_goes_on_when_payouts_cannot_be_read(tmp_path):
     prices.error = HttpError("gamma-api.polymarket.com answered HTTP 500")
     status, text = ingest(db, prices, start + timedelta(hours=30))
     assert status == 0 and "结算这次没取全：gamma-api.polymarket.com answered HTTP 500" in text
+    assert len(prices.payouts_asked) == 1  # the service is down: the others can wait
+
+
+def test_a_token_that_is_refused_does_not_cost_the_others(tmp_path):
+    db, slug, start, prices = called_off(tmp_path, 0.5)
+    ingest(db, FakePrices(), start + timedelta(hours=30))
+    with Store(db) as store:
+        open_bets = unscored(store, start + timedelta(hours=6))
+    bad = next(token for token in open_bets if token not in prices.paid)
+    prices.refused = {bad: HttpError("gamma answered HTTP 422", status=422)}
+    status, text = ingest(db, prices, start + timedelta(hours=30))
+    assert status == 0 and "结算这次没取全：gamma answered HTTP 422" in text
+    assert prices.payouts_asked == [[token] for token in open_bets]
+    with Store(db) as store:
+        assert store.payouts() == prices.paid
 
 
 def test_the_registered_checks_do_not_see_payouts(tmp_path):

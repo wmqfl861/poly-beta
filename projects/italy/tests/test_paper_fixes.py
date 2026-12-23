@@ -78,6 +78,9 @@ def test_called_off_match_pays_half(tmp_path, status):
     kw = dict(trades_fn=lambda c: [], prices_fn=lambda *a: None, log=None)
     led = paper.settle(p, now=KO + pd.Timedelta(days=2), get=lambda u, q: [{**get(u, q)[0], "closed": False}], **kw)
     assert led["状态"].tolist() == ["待结算", "待结算"]                    # 改期、还没结算：继续等
+    waits = {name: "proposed" for name in status}
+    led = paper.settle(p, now=KO + pd.Timedelta(days=3), get=lambda u, q: [{**get(u, q)[0], **waits}], **kw)
+    assert led["状态"].tolist() == ["待结算", "待结算"]                    # 停止交易、还没正式结算：0.5 只是价格
     led = paper.settle(p, now=KO + pd.Timedelta(days=9), get=get, **kw)
     assert led["状态"].tolist() == ["已结算", "未成交"] and led["结果"].tolist() == [0.5, 0.5]
     assert led["盈亏"].tolist() == pytest.approx([20.0 * (0.5 - 0.42), 0.0])

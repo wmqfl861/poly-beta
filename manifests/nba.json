@@ -24,7 +24,7 @@
   "src/nbapoly/history.py": "7db90fee33e8df391a194d2db463548185b708af5ae46bbf09bcd9525781adee",
   "src/nbapoly/historydb.py": "f5eeed8e6db852fd08a40d2856f0cc115b89af02d8d6cdf712f6fef509c67a3d",
   "src/nbapoly/http.py": "8e33b67692d52bc4e95e977d07ed73f76bdfb6535f09ebf01a4808ab649a8326",
-  "src/nbapoly/ingest.py": "90006361e92568fe8e728a6037cf8faeae00c16165c99c2c8fff375e7fd9d78d",
+  "src/nbapoly/ingest.py": "873494681f601e3a6055c6f7738a07452af80c4d51876b49775e4fedf61de874",
   "src/nbapoly/injuryreport.py": "af31a40345e0feac0e4331e38a9d6e757e3c499ea27f6d67d89d431d2f4064e5",
   "src/nbapoly/ledger.py": "be5824b2dd061d154a3ed64cd987c68edb3f27f64c5eb96a452e67314bc3f31c",
   "src/nbapoly/liveplayers.py": "86ffec2072c7ec4583f7def3f9494590008ae5c166939624687c484f7932ef12",

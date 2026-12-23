@@ -121,6 +121,8 @@ class FakePrices:
         #: What each token's market paid out; one that is not here is not resolved.
         self.paid = paid or {}
         self.payouts_asked: list[list[str]] = []
+        #: Token -> what asking for its payout raises.
+        self.refused: dict[str, BaseException] = {}
         self.error = error
         #: With ``error``: how many requests are answered before it is raised.
         self.fail_after = fail_after
@@ -142,6 +144,9 @@ class FakePrices:
         self.payouts_asked.append(list(token_ids))
         if self.error is not None:
             raise self.error
+        for token in token_ids:
+            if token in self.refused:
+                raise self.refused[token]
         return {token: self.paid[token] for token in token_ids if token in self.paid}
 
 
