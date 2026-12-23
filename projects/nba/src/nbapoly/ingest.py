@@ -25,11 +25,13 @@ class GameSource(Protocol):
 
 
 class PriceSource(Protocol):
-    """What closing prices are read from; ``PolymarketClient`` provides it."""
+    """What closing prices and payouts are read from; ``PolymarketClient`` provides it."""
 
     def price_history(
         self, token_ids: Sequence[str], start: datetime, end: datetime
     ) -> dict[str, list[tuple[datetime, float]]]: ...
+
+    def payouts(self, token_ids: Sequence[str]) -> dict[str, float]: ...
 
 
 #: Season types worth keeping. Preseason games say little about real form.
@@ -66,6 +68,9 @@ CLOSE_FINAL = timedelta(hours=24)
 #: coming too fast (HTTP 429) is tried again after the pause the service asks
 #: for (``JsonClient``).
 CLOSE_WORKERS = 4
+#: How long after its start a game without a final score is taken for one that may never get
+#: one: Polymarket is then asked, at every run, whether it has resolved the markets bet on.
+PAYOUT_AFTER = timedelta(hours=24)
 
 
 def season_months(season: int) -> list[str]:
@@ -211,6 +216,22 @@ def ingest_closes(
         store.record_closes(closes, start, now)
         asked += len(batch)
     return asked, found
+
+
+def ingest_payouts(client: PriceSource, store: Store, *, now: datetime) -> tuple[int, int]:
+    """Record what Polymarket paid on the paper bets whose game never got a final score.
+
+    A game that is called off is resolved 50-50, and one put off keeps its
+    markets open until it is played, so an answer settles a bet for good. Bets
+    with a final score are settled by it and not asked about.
+    Returns how many tokens were asked about and how many of them had been paid.
+    """
+    from .ledger import unscored
+
+    waiting = unscored(store, now - PAYOUT_AFTER)
+    paid = client.payouts(waiting) if waiting else {}
+    store.record_payouts(paid, now)
+    return len(waiting), len(paid)
 
 
 _Call = tuple[datetime, list[Market]]

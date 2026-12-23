@@ -289,3 +289,28 @@ def test_price_history_answer_of_another_shape_is_an_error():
         http = FakeHttp(lambda url, params, answer=answer: answer)
         with pytest.raises(HttpError, match="expected price histories"):
             PolymarketClient(http).price_history(["3001"], TIP - timedelta(minutes=15), TIP)
+
+
+def resolved(token: str, prices: str, **more) -> dict:
+    """A closed market as Gamma lists it since its second version."""
+    market = {"closed": True, "clobTokenIds": f'["{token}", "other"]', "outcomePrices": prices}
+    return market | {"resolutionStatus": "resolved"} | more
+
+
+def test_payouts_are_what_the_resolved_markets_paid():
+    answers = {
+        "off": [resolved("off", '["0.5", "0.5"]')],
+        "won": [resolved("won", '["1", "0"]')],
+        "put-off": [],  # still open: not among the closed ones
+        "waiting": [resolved("waiting", '["0.9995", "0.0005"]', resolutionStatus="proposed")],
+        "strange": [resolved("someone else's", '["1", "0"]'), None],
+    }
+    http = FakeHttp(lambda url, params: answers[params["clob_token_ids"]])
+    assert PolymarketClient(http).payouts([*answers, "off"]) == {"off": 0.5, "won": 1.0}
+    assert [params["clob_token_ids"] for _, params in http.calls] == list(answers)
+    assert all(params["closed"] == "true" for _, params in http.calls)
+
+
+def test_payouts_answer_of_another_shape_is_an_error():
+    with pytest.raises(HttpError, match="expected a list of markets"):
+        PolymarketClient(FakeHttp(lambda url, params: {"error": "x"})).payouts(["t"])

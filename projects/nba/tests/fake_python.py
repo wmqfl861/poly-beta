@@ -52,6 +52,7 @@ def answer(name: str, argv: list[str]) -> None:
                 "收盘价这次没取全：data-api.polymarket.com failed after 3 attempts: HTTP 502。"
                 "已取到的留在库里，下次运行会接着取。"
             )
+            print("没有赛果的比赛，Polymarket 的结算这次没取全：HTTP 502。下次运行会再取。")
     elif name == "scan":
         lines = REPORT[:2] if name in failing else REPORT
         print("\n".join(lines))

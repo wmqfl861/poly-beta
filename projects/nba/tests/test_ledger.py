@@ -5,14 +5,16 @@ import json
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+from fakes import FakeEspn, FakePrices
 from records import fill
 from test_cli import rockets_win_by, run_with, scan_inputs
 
-from nbapoly import Store
+from nbapoly import HttpError, Store
 from nbapoly.ledger import CSV_COLUMNS, Line, lines
 from nbapoly.liveplayers import RULE as PLAYERS_RULE
 from nbapoly.ownmodel import SPREAD_RULE, TOTAL_RULE
 from nbapoly.playertotals import RULE as PLAYERS_TOTAL_RULE
+from nbapoly.recentform import RULE as FORM_RULE
 from nbapoly.review import SettledBet
 from nbapoly.store import LoggedBet
 
@@ -160,6 +162,87 @@ def test_a_postponed_game_is_settled_by_the_day_it_was_played(tmp_path):
     assert [(line.score, line.result, line.profit) for line in after] == [
         (line.score, line.result, line.profit) for line in before
     ]
+
+
+def called_off(tmp_path, paid: float):
+    """The made-up archive two days on: its last day's games were never played, and
+    Polymarket has resolved one of them. Returns the database, that game and its tokens."""
+    db = tmp_path / "nbapoly.sqlite"
+    with Store(db) as store:
+        slugs = fill(store)
+        slug = next(
+            line.game for line in reversed(lines(store)) if line.settled and line.game in slugs[-3:]
+        )
+        mine = [line for line in lines(store) if line.game == slug and line.settled]
+        assert {line.result for line in mine} == {"未赛"}
+        start = max(line.start for line in lines(store))
+        tokens = sorted({line.bet.token_id for line in mine})
+    return db, slug, start, FakePrices(paid={token: paid for token in tokens})
+
+
+def ingest(db, prices, now):
+    return run_with(
+        ["ingest", "--db", str(db), "--no-boxes"], sportsbook=FakeEspn(), prices=prices, now=now
+    )
+
+
+def test_a_game_that_is_called_off_pays_half(tmp_path):
+    """Polymarket resolves it 50-50; no final score will ever come to settle it by."""
+    db, slug, start, prices = called_off(tmp_path, 0.5)
+    ingest(db, prices, start + timedelta(hours=5))
+    assert prices.payouts_asked == []  # a score may still come
+    status, _ = ingest(db, prices, start + timedelta(hours=30))
+    assert status == 0
+    with Store(db) as store:
+        found = lines(store)
+    mine = [line for line in found if line.game == slug and line.settled]
+    for line in mine:
+        assert (line.result, line.score) == ("五五开", None)
+        assert abs(line.profit - (line.bet.shares * 0.5 - line.bet.stake)) < 1e-9
+    waiting = {line.bet.token_id for line in found if line.settled and line.result == "未赛"}
+    assert waiting and set(prices.payouts_asked[0]) == waiting | set(prices.paid)
+    ingest(db, prices, start + timedelta(hours=33))
+    assert set(prices.payouts_asked[1]) == waiting  # what is settled is not asked again
+    status, text = run_with(["ledger", "--db", str(db)])
+    assert status == 0 and "五五开" in text and "每份拿回 0.5 美元" in text
+
+
+def test_polymarkets_payout_settles_a_game_whose_score_never_came(tmp_path):
+    db, slug, start, prices = called_off(tmp_path, 1.0)
+    ingest(db, prices, start + timedelta(hours=30))
+    with Store(db) as store:
+        mine = [line for line in lines(store) if line.game == slug and line.settled]
+    assert {line.result for line in mine} == {"赢"}
+    assert all(line.profit == line.bet.shares - line.bet.stake for line in mine)
+
+
+def test_the_run_goes_on_when_payouts_cannot_be_read(tmp_path):
+    db, _, start, prices = called_off(tmp_path, 0.5)
+    prices.error = HttpError("gamma-api.polymarket.com answered HTTP 500")
+    status, text = ingest(db, prices, start + timedelta(hours=30))
+    assert status == 0 and "结算这次没取全：gamma-api.polymarket.com answered HTTP 500" in text
+
+
+def test_the_registered_checks_do_not_see_payouts(tmp_path):
+    """They were registered on closing prices and final scores: a game without one stays out."""
+    db, _, start, prices = called_off(tmp_path, 0.5)
+    checks = (["players", "test"], ["players", "totals"], ["players", "versions"], ["own", "test"])
+    with Store(db) as store:  # the rule with the recent form, beside the one it is measured by
+        columns = [row[1] for row in store._db.execute("PRAGMA table_info(totals_b_calls)")]
+        same = ", ".join("?" if name == "rule" else name for name in columns)
+        store._db.execute(
+            f"INSERT INTO totals_b_calls ({', '.join(columns)}) "
+            f"SELECT {same} FROM totals_b_calls WHERE rule = ?",
+            (FORM_RULE, TOTAL_RULE),
+        )
+        store._db.commit()
+    before = [run_with([*check, "--db", str(db)]) for check in checks]
+    assert "加近期状态" in before[-1][1]
+    with Store(db) as store:
+        store.record_payouts(prices.paid, start + timedelta(hours=30))
+        assert any(line.result == "五五开" for line in lines(store))
+    assert [run_with([*check, "--db", str(db)]) for check in checks] == before
+    assert all(status == 0 for status, _ in before)
 
 
 def test_an_empty_database_says_there_is_nothing_yet(tmp_path):

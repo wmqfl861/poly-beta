@@ -209,6 +209,8 @@ def test_closing_prices_the_ingest_could_not_read_are_passed_on(tmp_path):
     result = run(tmp_path, env={"FAKE_PYTHON_INCOMPLETE": "1"})
     (line,) = [line for line in result.lines if line.startswith("closing prices incomplete: ")]
     assert line.removeprefix("closing prices incomplete: ").startswith("收盘价这次没取全：")
+    (line,) = [line for line in result.lines if line.startswith("payouts incomplete: ")]
+    assert line.endswith("结算这次没取全：HTTP 502。下次运行会再取。")
     ending(result)
 
 

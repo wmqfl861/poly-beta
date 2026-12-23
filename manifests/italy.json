@@ -24,7 +24,7 @@
   "calcio_edge/live/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "calcio_edge/live/availability.py": "a925cfb4ab7e71f38286aae410145db27ead2680e4b390453ad9592f0ef40cb1",
   "calcio_edge/live/evaluate.py": "72bcb239740d28d52b2b21d3b18daeddb0067246b8e8b4f8efaecf69de1d1de4",
-  "calcio_edge/live/paper.py": "6d3c6c0ea4f29a833f17c8c2e6d7fb267c55787234e89ad36bd4a8779d3277f1",
+  "calcio_edge/live/paper.py": "b99402ed7c80f875561d2ce7662b7e246ad60af16ee19a9c9779ffb3a83238ab",
   "calcio_edge/live/refresh.py": "3d6596a52867ff2a439b2ea7390456e5388979153cd2e36d737647664b6ce1a9",
   "calcio_edge/live/scanner.py": "6b55f029608da86dfaa10a861600c4f8f6c1e72ffe142b7ddc0cdfd2107f1f58",
   "calcio_edge/model/__init__.py": "9400fcb73d31592affdec82dd20a929e6ddef2b40c07e79e8437d9f7a34172a7",

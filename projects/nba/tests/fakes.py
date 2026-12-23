@@ -115,8 +115,12 @@ class FakePrices:
         *,
         error: BaseException | None = None,
         fail_after: int | None = None,
+        paid: dict[str, float] | None = None,
     ) -> None:
         self.history = history or {}
+        #: What each token's market paid out; one that is not here is not resolved.
+        self.paid = paid or {}
+        self.payouts_asked: list[list[str]] = []
         self.error = error
         #: With ``error``: how many requests are answered before it is raised.
         self.fail_after = fail_after
@@ -133,6 +137,12 @@ class FakePrices:
             if points:
                 found[token] = points
         return found
+
+    def payouts(self, token_ids):
+        self.payouts_asked.append(list(token_ids))
+        if self.error is not None:
+            raise self.error
+        return {token: self.paid[token] for token in token_ids if token in self.paid}
 
 
 class FakeEspn:

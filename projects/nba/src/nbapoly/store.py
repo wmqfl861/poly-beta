@@ -382,6 +382,13 @@ CREATE TABLE IF NOT EXISTS closes (
     at       TEXT,
     fetched  TEXT NOT NULL
 );
+-- What a share paid out on Polymarket, asked only for paper bets on games that never got a
+-- final score: 0.5 when the game was called off.
+CREATE TABLE IF NOT EXISTS payouts (
+    token_id TEXT PRIMARY KEY,
+    paid     REAL NOT NULL,
+    fetched  TEXT NOT NULL
+);
 """
     + _TOTALS_B_CALLS
     + _PLAYERS_AND_MORALE
@@ -714,6 +721,20 @@ class Store:
         if row is None or row[0] is None:
             return None
         return row[0], datetime.fromisoformat(row[1])
+
+    def record_payouts(self, paid: Mapping[str, float], fetched: datetime) -> None:
+        """Archive what a share of each token paid out on Polymarket; the first answer stays."""
+        rows = []
+        for token_id, share in paid.items():
+            if not 0.0 <= share <= 1.0:
+                raise ValueError(f"a payout must be between 0 and 1, got {share}")
+            rows.append((token_id, share, _stamp(fetched)))
+        with self._db:
+            self._db.executemany("INSERT OR IGNORE INTO payouts VALUES (?, ?, ?)", rows)
+
+    def payouts(self) -> dict[str, float]:
+        """Token to what a share of it paid out, for those on record."""
+        return dict(self._db.execute("SELECT token_id, paid FROM payouts"))
 
     def counts(self) -> dict[str, int]:
         """Row counts per table."""

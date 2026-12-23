@@ -67,6 +67,23 @@ def test_missing_opening_price_is_read_again_later(tmp_path):
     assert np.isnan(paper.settle(p2, now=KO + pd.Timedelta(days=30), **kw)["开赛价"].iloc[0])      # 太久以前的不再读
 
 
+@pytest.mark.parametrize("status", [{"resolutionStatus": "resolved"}, {"umaResolutionStatus": "resolved"}])
+def test_called_off_match_pays_half(tmp_path, status):
+    """Polymarket 把取消的比赛按 50-50 结算；它的新接口（V2）把结算状态写在 resolutionStatus 里。"""
+    p = _ledger(tmp_path, [_row(0, 动作="吃单", 卖一=0.40, 单价=0.42), _row(1, 单价=0.55)])
+    mk = {"closed": True, "outcomePrices": '["0.5","0.5"]', "conditionId": "c", "events": [], **status}
+
+    def get(url, params):
+        return [{**mk, "clobTokenIds": f'["{params["clob_token_ids"]}","no"]'}]
+    kw = dict(trades_fn=lambda c: [], prices_fn=lambda *a: None, log=None)
+    led = paper.settle(p, now=KO + pd.Timedelta(days=2), get=lambda u, q: [{**get(u, q)[0], "closed": False}], **kw)
+    assert led["状态"].tolist() == ["待结算", "待结算"]                    # 改期、还没结算：继续等
+    led = paper.settle(p, now=KO + pd.Timedelta(days=9), get=get, **kw)
+    assert led["状态"].tolist() == ["已结算", "未成交"] and led["结果"].tolist() == [0.5, 0.5]
+    assert led["盈亏"].tolist() == pytest.approx([20.0 * (0.5 - 0.42), 0.0])
+    assert paper.open_exposure(led, FAM)[2] == 0
+
+
 def test_primary_model_deadline_covers_every_attempt(monkeypatch):
     clock, waits = {"t": 1000.0}, []
     monkeypatch.setattr(llm_client.time, "time", lambda: clock["t"])
