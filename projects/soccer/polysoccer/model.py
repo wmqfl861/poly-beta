@@ -60,8 +60,11 @@ class Scores:
         return grid / grid.sum()
 
     def half(self) -> np.ndarray:
-        """The first half. The two halves are as good as independent."""
-        grid = np.outer(_poisson(FIRST_HALF * self.home), _poisson(FIRST_HALF * self.away))
+        """The first half. The two halves are as good as independent. Its share is one of the
+        goals expected, which are a little fewer than the rates once wide wins are thinned."""
+        full = self.full()
+        home, away = float((full * _H).sum()), float((full * _A).sum())
+        grid = np.outer(_poisson(FIRST_HALF * home), _poisson(FIRST_HALF * away))
         return grid / grid.sum()
 
 

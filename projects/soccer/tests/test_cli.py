@@ -15,7 +15,7 @@ def run(capsys, *argv, market, hours):
 
 def test_scan_settle_report(tmp_path, capsys):
     market = M.Market()
-    market.shift = {"btts": -0.09}
+    market.shift = {"btts": -0.12}
     db = ["--db", str(tmp_path / "new" / "soccer.sqlite"), "--leagues", "es2"]
     code, out, _ = run(capsys, *db, "scan", market=market, hours=20)
     assert code == 0 and "1 场在 36 小时内开球，1 场定了价" in out and "吃单 西乙 RCD Mallorca – Burgos CF" in out

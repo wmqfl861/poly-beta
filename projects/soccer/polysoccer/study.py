@@ -27,6 +27,8 @@ from .settle import CLOSE_GAP, CLOSE_WINDOW
 
 HORIZONS = (24, 6, 2)
 """Hours before kickoff at which the match is priced."""
+LATER = 1.0
+"""Hours after such a moment at which the thin price is read again (see ``evidence.movement``)."""
 STALE = 6.0
 """Hours: a price older than this at such a moment is no price."""
 ANCHOR_HALF_SPREAD = 0.01
@@ -81,7 +83,7 @@ def study(
     limit: int = 200,
 ) -> Study:
     out = Study()
-    events = fetch(client, leagues, out.problems, closed="true")
+    events, _ = fetch(client, leagues, out.problems, closed="true")
     paid: dict[str, float] = {}
     for event in events:
         for market in event.get("markets") or []:
@@ -135,10 +137,12 @@ def _rows(match: Match, items: list, points: dict, paid: dict, hours: float, ski
                 "family": item.contract.family,
                 "hours": hours,
                 "mid": price[item.yes],
+                "later": _at(points[item.yes], when + LATER * 3600),
                 "fair": value,
                 "error": wobble,
                 "close": late[len(late) // 2] if late else _at(points[item.yes], end),
                 "paid": paid.get(item.yes),
+                "when": match.kickoff.timestamp(),
             }
         )
     return out

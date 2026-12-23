@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
 from collections.abc import Sequence
 from datetime import UTC, datetime
@@ -53,6 +54,7 @@ def _problems(problems: list[str]) -> int:
 
 def main(argv: Sequence[str] | None = None, client: Client | None = None, now: datetime | None = None) -> int:
     args = _parser().parse_args(argv)
+    clock = None if now else lambda: datetime.now(UTC)
     client, now = client or Client(), now or datetime.now(UTC)
     if args.command == "study":
         result = study(client, DATA / "study", now, days=args.days, leagues=args.leagues, limit=args.matches)
@@ -61,6 +63,8 @@ def main(argv: Sequence[str] | None = None, client: Client | None = None, now: d
             rows = [r for r in result.rows if r["hours"] == hours]
             if rows:
                 print(f"## 开球前 {hours} 小时\n\n" + "\n".join(report.movement_table(rows)) + "\n")
+        if result.rows:
+            print(report.MOVEMENT_NOTE)
         return _problems(result.problems)
     if args.command != "scan" and not args.db.exists():
         print(f"没有这个记录文件：{args.db}（先跑 poly soccer scan）", file=sys.stderr)
@@ -78,8 +82,8 @@ def main(argv: Sequence[str] | None = None, client: Client | None = None, now: d
             )
             return _problems(done.problems)
         try:
-            seen = scan(store, client, now, args.leagues)
-        except Unavailable as error:
+            seen = scan(store, client, now, args.leagues, clock)
+        except (Unavailable, sqlite3.OperationalError) as error:
             store.undo()
             print(f"这次扫描没做成，什么都没记：{error}", file=sys.stderr)
             return 2

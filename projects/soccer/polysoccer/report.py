@@ -9,8 +9,9 @@ from collections.abc import Sequence
 from polybeta.core import evidence
 
 from . import VERSION
+from .rules import MAX_SPREAD, TRUST
 from .scan import LAST
-from .settle import of_this_kickoff
+from .settle import CLOSE_FROM_SCAN, of_this_kickoff
 from .store import Store, moment
 
 FAMILIES = {
@@ -21,6 +22,11 @@ FAMILIES = {
     "score": "准确比分",
     "first": "谁先进球",
 }
+
+USEFUL = 0.10
+"""Share of the gap below which the fitted price counts as knowing nothing. With hundreds of
+matches even a point or two stands clear of zero, and rounding to whole cents makes that."""
+
 
 def _points(value: float, digits: int = 1) -> str:
     return "—" if not math.isfinite(value) else f"{100 * value:+.{digits}f}"
@@ -35,21 +41,34 @@ def _estimate(e: evidence.Estimate, unit: str = "") -> str:
 
 
 def movement_rows(store: Store, version: str = VERSION) -> list[dict]:
-    """Per contract its earliest two-sided quote, the fitted price then, the close and the
-    payout. One quote each: later ones of the same contract would only repeat it, and those
-    of the last hour are the close itself."""
+    """Per contract its earliest quote in a book that is not too wide, the fitted price then,
+    the next reading of the price, the close and the payout. One quote each: later ones of
+    the same contract would only repeat it, and those of the last hour are the close itself."""
     first: dict[str, dict] = {}
     for row in store.rows(
-        "SELECT q.*, c.family, c.match, c.close, c.paid, m.kickoff"
+        "SELECT q.*, c.family, c.match, c.close, c.close_at, c.paid, m.kickoff"
         " FROM quotes q JOIN contracts c ON c.yes=q.yes JOIN matches m ON m.key=c.match"
         " WHERE q.version=? AND q.bid IS NOT NULL AND q.ask IS NOT NULL ORDER BY q.at",
         (version,),
     ):
-        if row["slot"] == LAST or row["yes"] in first or row["bid"] >= row["ask"]:
+        if row["slot"] == LAST or row["yes"] in first or not 0 < row["ask"] - row["bid"] <= MAX_SPREAD + 1e-9:
             continue
-        if of_this_kickoff(row["at"], row["hours"], moment(row["kickoff"])):
-            first[row["yes"]] = {**dict(row), "mid": (row["bid"] + row["ask"]) / 2}
+        kickoff = moment(row["kickoff"])
+        if not of_this_kickoff(row["at"], row["hours"], kickoff):
+            continue
+        kept = {**dict(row), "mid": (row["bid"] + row["ask"]) / 2}
+        # A second reading that is itself the close would say nothing about the way there.
+        if row["later_at"] and (kickoff - moment(row["later_at"])).total_seconds() <= CLOSE_FROM_SCAN * 3600:
+            kept["later"] = None
+        kept["when"] = moment(row["close_at"]).timestamp() if row["close_at"] else math.nan
+        first[row["yes"]] = kept
     return list(first.values())
+
+
+def _came_round(rows: Sequence[dict], end: str) -> evidence.Estimate:
+    used = [r for r in rows if r["later"] is not None and r[end] is not None]
+    values = ([r[k] for r in used] for k in ("fair", "mid", "later", end, "match"))
+    return evidence.movement(*values)
 
 
 def movement_table(rows: Sequence[dict]) -> list[str]:
@@ -59,34 +78,48 @@ def movement_table(rows: Sequence[dict]) -> list[str]:
         groups["全部"].append(row)
         groups[FAMILIES.get(row["family"], row["family"])].append(row)
     lines = [
-        "| 盘口 | 场次 | 合约 | 平均差多少分 | 收盘时追回 % | 结果追回 % | 结论 |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
+        "| 盘口 | 场次 | 合约 | 平均差多少分 | 收盘时追回 % | 结果追回 % |",
+        "| --- | --- | --- | --- | --- | --- |",
     ]
     for name, group in groups.items():
-        closed = [r for r in group if r["close"] is not None]
-        paid = [r for r in group if r["paid"] is not None]
-        to_close, to_paid = (
-            evidence.movement(
-                [r["fair"] for r in part], [r["mid"] for r in part], [r[end] for r in part],
-                [r["match"] for r in part],
-            )
-            for part, end in ((closed, "close"), (paid, "paid"))
-        )  # fmt: skip
         gap = sum(abs(r["fair"] - r["mid"]) for r in group) / len(group)
         lines.append(
             f"| {name} | {len({r['match'] for r in group})} | {len(group)} | {100 * gap:.1f} | "
-            f"{_estimate(to_close)} | {_estimate(to_paid)} | {evidence.verdict(to_close)} |"
+            f"{_estimate(_came_round(group, 'close'))} | {_estimate(_came_round(group, 'paid'))} |"
         )
     return lines
+
+
+def movement_verdict(rows: Sequence[dict]) -> str:
+    """One verdict, on all markets together: with one for each of seven rows, luck would
+    find an edge in one of them soon enough."""
+    used = [r for r in rows if r["later"] is not None and r["close"] is not None]
+    return evidence.verdict(
+        lambda keep: _came_round([r for r, k in zip(used, keep, strict=True) if k], "close"),
+        [r["match"] for r in used],
+        [r["when"] for r in used],
+        floor=USEFUL,
+    )
 
 
 def bet_rows(store: Store, version: str = VERSION) -> list[dict]:
     return [
         dict(row)
         for row in store.rows(
-            "SELECT b.*, c.family FROM bets b JOIN contracts c ON c.yes=b.yes WHERE b.version=?", (version,)
+            "SELECT b.*, c.family, c.close_at FROM bets b JOIN contracts c ON c.yes=b.yes WHERE b.version=?",
+            (version,),
         )
     ]
+
+
+def closing_value(rows: Sequence[dict]) -> evidence.Estimate:
+    """Closing price less cost per share bought: a bid that was hit for a fifth of its size
+    counts for a fifth."""
+    return evidence.ratio(
+        [r["filled"] * (r["close"] - r["cost"]) for r in rows],
+        [r["filled"] for r in rows],
+        [r["match"] for r in rows],
+    )
 
 
 def bet_table(rows: Sequence[dict]) -> list[str]:
@@ -98,17 +131,27 @@ def bet_table(rows: Sequence[dict]) -> list[str]:
         group = [r for r in rows if r["style"] == style]
         done = [r for r in group if r["state"] == "settled"]
         closed = [r for r in done if r["close"] is not None]
-        value = evidence.mean([r["close"] - r["cost"] for r in closed], [r["match"] for r in closed])
         spent = [r["filled"] * r["cost"] for r in done]
         won = [r["filled"] * (r["paid"] - r["cost"]) for r in done]
         back = evidence.ratio(won, spent, [r["match"] for r in done]) if done else evidence.EMPTY
         states = [r["state"] for r in group]
+        said = evidence.verdict(
+            lambda keep, closed=closed: closing_value([r for r, k in zip(closed, keep, strict=True) if k]),
+            [r["match"] for r in closed],
+            [moment(max(r["settled_at"], r["close_at"] or "")).timestamp() for r in closed],
+        )
         lines.append(
             f"| {name} | {len(group)} | {states.count('unfilled')} | {states.count('open')} | {len(done)} | "
-            f"{len({r['match'] for r in done})} | {_estimate(value)} | {_estimate(back)} | "
-            f"{evidence.verdict(value)} |"
+            f"{len({r['match'] for r in done})} | {_estimate(closing_value(closed))} | {_estimate(back)} | "
+            f"{said} |"
         )
     return lines
+
+
+MOVEMENT_NOTE = (
+    "起点是每个合约第一次看到的报价（买卖价差不超过 12 分）。追回多少从下一次读到的价格算起："
+    "第一次报价里碰巧偏掉的部分自己会回去，不能算成算得准。所以这个数偏保守。"
+)
 
 
 def report(store: Store, version: str = VERSION) -> str:
@@ -124,16 +167,24 @@ def report(store: Store, version: str = VERSION) -> str:
     parts = [*head, "## 价格有没有往算出来的方向走", ""]
     if rows:
         parts += [
-            "每个合约只取第一次看到的报价。追回 0% 说明算出来的价没有用，50% 以上才够现在的下注规则用。"
-            "这里只看算出来的价有没有信息；付完差价和手续费还赚不赚，看下面的模拟下注。",
+            MOVEMENT_NOTE,
             "",
             *movement_table(rows),
+            "",
+            f"结论（全部盘口合在一起）：{movement_verdict(rows)}。追回不到 {100 * USEFUL:.0f}% 就算没有用，"
+            f"现在的下注规则按 {100 * TRUST:.0f}% 算。这里只看算出来的价有没有信息；"
+            "付完差价和手续费还赚不赚，看下面的模拟下注。",
         ]
     else:
         parts.append("还没有报价记录。")
     parts += ["", "## 模拟下注", "", *bet_table(bet_rows(store, version)), ""]
     parts.append(
-        f"结论只在 {' / '.join(str(c) for c in evidence.CHECKPOINTS)} 场时下一次。"
-        "括号里是 95% 区间，按比赛算，同一场的合约不当成独立样本。"
+        "挂单的收盘价值里有买卖价差：没有任何信息的挂单，只要成交对手也没有信息，照样是正的。"
+        "所以挂单有优势只说明这样挂能赚到差价，算出来的价准不准看上面那张表。"
     )
+    parts += [
+        "",
+        f"结论只看最先有结果的 {' / '.join(str(c) for c in evidence.CHECKPOINTS)} 场，中间不变。"
+        "括号里是 95% 区间，按比赛算，同一场的合约不当成独立样本。",
+    ]
     return "\n".join(parts) + "\n"

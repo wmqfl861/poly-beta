@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from polybeta.core import Book, Fee, Fill
 
@@ -25,10 +26,13 @@ WORST_MISS = 0.03
 """Main markets that no single score distribution fits within three cents are being
 updated one after the other, or misread: nothing is priced from them."""
 
-TRUST = 0.5
-"""How far the price is expected to come round to the fitted one. In the 28 German matches
-recorded before (team totals and both teams to score) it made up 53% of the gap by
-kickoff, give or take 25. The rest of the gap is the thin market's own knowledge."""
+TRUST = 0.35
+"""How far the price is expected to come round to the fitted one; the rest of the gap is the
+thin market's own knowledge. A guess between two readings of the 28 German matches recorded
+before (team totals and both teams to score). From the first quote to kickoff the price made
+up 52% of the gap, give or take 22, but that counts whatever was off in the first quote as
+the model's doing. From the second quote on, half a day later as a rule, it was 21%, give or
+take 20, which leaves out what the market had already come round to."""
 
 TAKE_EDGE = 0.01
 """What must be left after the fee, per share, to take an offer."""
@@ -41,7 +45,8 @@ MAX_SPREAD = 0.12
 STAKE = 20.0
 """USDC per bet, fee included; the same for every bet, so that each counts the same."""
 BIDS_END = 1.25
-"""Hours before kickoff at which resting bids are withdrawn: line-ups come out after."""
+"""Hours before kickoff at which resting bids run out: line-ups come out after. The bids
+are orders with an end time, so no scan has to come by at that moment."""
 
 
 @dataclass(frozen=True)
@@ -71,6 +76,11 @@ class Bet:
     """What a share is taken to be worth."""
     queue: float = 0.0
     """Shares already bid at the same price."""
+
+
+def runs_out(at: datetime, hours: float) -> datetime:
+    """The end time a bid was given, from when it was made and how far off kickoff was."""
+    return at + timedelta(hours=hours - BIDS_END)
 
 
 def anchor(match: Match, books: dict[str, Book]) -> Fit | str:

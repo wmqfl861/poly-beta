@@ -13,18 +13,20 @@ from datetime import datetime, timedelta
 
 from polybeta.core import Client, Unavailable
 
-from .rules import STAKE
+from .rules import MAX_SPREAD, STAKE, runs_out
 from .scan import LAST
 from .store import Store, moment, stamp
 
 CLOSE_FROM_SCAN = 0.75
-"""Hours: a two-sided quote seen this late is the closing price as it is."""
+"""Hours: the middle of a book seen this late, if it is not too wide, is the closing price."""
 CLOSE_WINDOW = timedelta(minutes=30)
 CLOSE_GAP = timedelta(minutes=1)
 """Prices of the last minute may already know that the match has begun."""
 MOVED = 1.0
 """Hours: a quote taken when kickoff stood elsewhere says nothing about this close."""
 MIN_SHARES = 5.0
+GIVE_UP = 5
+"""Answers a source may fail to give before it is left alone until the next run."""
 
 
 @dataclass
@@ -61,6 +63,7 @@ def _closes(store: Store, client: Client, now: datetime, done: Settled, max_requ
         (stamp(now),),
     )
     asked = failed = 0
+    # Every close is saved as it comes in: a scan must not have to wait for all of them.
     for row in rows:
         kickoff = moment(row["kickoff"])
         last = store.rows(
@@ -68,13 +71,14 @@ def _closes(store: Store, client: Client, now: datetime, done: Settled, max_requ
         )
         if last:
             q = last[0]
-            two_sided = q["bid"] is not None and q["ask"] is not None and q["bid"] < q["ask"]
-            if two_sided and q["hours"] <= CLOSE_FROM_SCAN and of_this_kickoff(q["at"], q["hours"], kickoff):
-                _close(store, row["yes"], (q["bid"] + q["ask"]) / 2, "scan")
+            left = (kickoff - moment(q["at"])).total_seconds() / 3600  # to the kickoff it had in the end
+            sound = q["bid"] is not None and q["ask"] is not None and 0 < q["ask"] - q["bid"] <= MAX_SPREAD + 1e-9
+            if sound and 0 < left <= CLOSE_FROM_SCAN:
+                _close(store, row["yes"], (q["bid"] + q["ask"]) / 2, "scan", now)
                 done.closes += 1
                 continue
         # The history of a price that was only just made may still be on its way.
-        if asked >= max_requests or now < kickoff + timedelta(minutes=20):
+        if failed >= GIVE_UP or asked >= max_requests or now < kickoff + timedelta(minutes=20):
             continue
         asked += 1
         try:
@@ -83,25 +87,31 @@ def _closes(store: Store, client: Client, now: datetime, done: Settled, max_requ
             failed += 1
             if failed == 1:
                 done.problems.append(f"收盘价：{error}")
-            if failed >= 5:
-                break
             continue
         if price is not None:
-            _close(store, row["yes"], price, "history")
+            _close(store, row["yes"], price, "history", now)
             done.closes += 1
         elif now > kickoff + timedelta(days=2):
-            _close(store, row["yes"], None, "none")  # it never traded: do not ask again
+            _close(store, row["yes"], None, "none", now)  # it never traded: do not ask again
 
 
-def _close(store: Store, yes: str, price: float | None, source: str) -> None:
-    store.change("UPDATE contracts SET close=?, close_from=? WHERE yes=?", (price, source, yes))
+def _close(store: Store, yes: str, price: float | None, source: str, now: datetime) -> None:
+    store.change(
+        "UPDATE contracts SET close=?, close_from=?, close_at=? WHERE yes=?", (price, source, stamp(now), yes)
+    )
+    store.save()
 
 
 def reached(bid: sqlite3.Row, no: str, trades: list[dict], end: datetime) -> float:
     """Shares of a resting bid that other people's trades would have filled: sales of this
     side at the bid or below, and purchases of the other side at one less the bid or above,
-    after everything that was in the queue before it."""
-    start, stop = moment(bid["at"]).timestamp(), min(end, moment(bid["until"])).timestamp()
+    after everything that was in the queue before it. It stands until it is withdrawn, runs
+    out or the match begins, whichever comes first."""
+    start = moment(bid["at"])
+    stop = min(end, runs_out(start, bid["hours"]))
+    if bid["until"] is not None:
+        stop = min(stop, moment(bid["until"]))
+    start, stop = start.timestamp(), stop.timestamp()
     token, other = bid["token"], (no if bid["side"] == "yes" else bid["yes"])
     volume = 0.0
     for trade in trades:
@@ -123,25 +133,26 @@ def _fills(store: Store, client: Client, now: datetime, done: Settled) -> None:
         " AND EXISTS(SELECT 1 FROM bets x WHERE x.yes=b.yes AND x.version=b.version AND x.filled IS NULL)",
         (stamp(now - timedelta(minutes=30)),),
     )
+    failed = 0
     for row in rows:
         kickoff = moment(row["kickoff"])
-        bets = store.rows(
-            "SELECT * FROM bets WHERE yes=? AND version=? ORDER BY at, id", (row["yes"], row["version"])
-        )
-        # A bid still standing after kickoff was left there because no scan came by.
-        for bet in bets:
-            if bet["style"] == "make" and bet["until"] is None:
-                store.change("UPDATE bets SET until=? WHERE id=?", (stamp(kickoff), bet["id"]))
         bets = store.rows(
             "SELECT * FROM bets WHERE yes=? AND version=? ORDER BY at, id", (row["yes"], row["version"])
         )
         try:
             trades = client.trades(row["condition"], moment(bets[0]["at"]).timestamp())
         except Unavailable as error:
-            done.problems.append(f"成交记录：{error}")
+            failed += 1
+            if failed == 1:
+                done.problems.append(f"成交记录：{error}")
+            if failed >= GIVE_UP:
+                break
             continue
         left = STAKE
         for bet in bets:
+            if bet["style"] == "make" and bet["until"] is None:  # no scan came by to withdraw it
+                ended = min(kickoff, runs_out(moment(bet["at"]), bet["hours"]))
+                store.change("UPDATE bets SET until=? WHERE id=?", (stamp(ended), bet["id"]))
             wanted = reached(bet, row["no"], trades, kickoff) if bet["style"] == "make" else bet["shares"]
             filled = min(wanted, left / bet["cost"])
             if filled < MIN_SHARES - 1e-9:
@@ -154,6 +165,7 @@ def _fills(store: Store, client: Client, now: datetime, done: Settled) -> None:
             left -= filled * bet["cost"]
             store.change("UPDATE bets SET filled=? WHERE id=?", (filled, bet["id"]))
             done.fills += bet["style"] == "make"
+        store.save()
 
 
 def _payouts(store: Store, client: Client, now: datetime, done: Settled) -> None:
@@ -172,6 +184,7 @@ def _payouts(store: Store, client: Client, now: datetime, done: Settled) -> None
             break
         for yes, amount in paid.items():
             store.change("UPDATE contracts SET paid=?, paid_at=? WHERE yes=?", (amount, stamp(now), yes))
+        store.save()
         done.paid += len(paid)
         done.waiting -= len(paid)
 
@@ -181,11 +194,16 @@ def _bets(store: Store, now: datetime, done: Settled) -> None:
         "SELECT b.*, c.close AS yes_close, c.paid AS yes_paid, m.kickoff FROM bets b"
         " JOIN contracts c ON c.yes=b.yes JOIN matches m ON m.key=b.match"
         " WHERE b.state='open' AND b.filled IS NOT NULL AND c.paid IS NOT NULL"
+        # A close that came in after the payout still belongs to the bet.
+        " OR b.state='settled' AND b.close IS NULL AND c.close IS NOT NULL"
     ):
         turn = (lambda p: p) if bet["side"] == "yes" else (lambda p: 1.0 - p)
         close = None
         if bet["yes_close"] is not None and of_this_kickoff(bet["at"], bet["hours"], moment(bet["kickoff"])):
             close = turn(bet["yes_close"])
+        if bet["state"] == "settled":
+            store.change("UPDATE bets SET close=? WHERE id=?", (close, bet["id"]))
+            continue
         store.change(
             "UPDATE bets SET close=?, paid=?, state='settled', settled_at=? WHERE id=?",
             (close, turn(bet["yes_paid"]), stamp(now), bet["id"]),

@@ -177,7 +177,7 @@ def test_the_new_rule_records_beside_the_old_one(tmp_path, monkeypatch):
     status, reviewed = run_with(["review", "--db", str(db)])
     assert status == 0 and form.REVIEW_HEADING in reviewed
     status, checked = run_with(["own", "test", "--db", str(db)])
-    assert status == 0 and "两条规则都记了的 1 场" in checked
+    assert status == 0 and "两条规则在同一次扫描里都记了的 1 场" in checked
     status, ledger = run_with(["ledger", "--db", str(db)])
     assert status == 0 and "加近期状态" in ledger
 
@@ -197,3 +197,11 @@ def test_trouble_with_the_correction_leaves_the_registered_rule_alone(tmp_path, 
     assert status == 0 and "这次没记：ValueError: boom" in text
     with Store(tmp_path / "b.sqlite") as store:
         assert len(store.totals_b_calls(TOTAL_RULE)) == 1 and not store.totals_b_calls(form.RULE)
+    # Recorded by the next scan, at another line: that game compares nothing.
+    monkeypatch.setattr(form, "misses", lambda *_: filler(points=-9.0))
+    argv = ["scan", "--db", str(tmp_path / "b.sqlite"), "--own"]
+    run_with(argv, *scan_inputs(), now=NOW + timedelta(hours=1))
+    with Store(tmp_path / "b.sqlite") as store:
+        assert len(store.totals_b_calls(form.RULE)) == 1
+    _, checked = run_with(["own", "test", "--db", str(tmp_path / "b.sqlite")])
+    assert "两条规则在同一次扫描里都记了的 0 场" in checked

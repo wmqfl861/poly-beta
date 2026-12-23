@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import sqlite3
+
 import market as M
 import pytest
 from polysoccer import VERSION, scan as S
@@ -17,7 +19,7 @@ def bets(store):
 
 def test_records_the_match_its_prices_and_a_bet(store):
     market = M.Market()
-    market.shift = {"btts": -0.09}
+    market.shift = {"btts": -0.12}
     seen = scan(store, market, M.before(20), ["es2"])
     assert (seen.matches, seen.priced, seen.takes, seen.bids) == (1, 1, 1, 0) and not seen.problems
     (match,) = store.rows("SELECT * FROM matches")
@@ -36,7 +38,7 @@ def test_records_the_match_its_prices_and_a_bet(store):
 
 def test_one_purchase_per_contract(store):
     market = M.Market()
-    market.shift = {"btts": -0.09}
+    market.shift = {"btts": -0.12}
     for hours in (20, 19, 10):
         scan(store, market, M.before(hours), ["es2"])
     assert len(bets(store)) == 1
@@ -104,17 +106,93 @@ def test_a_league_that_cannot_be_read_is_said(store):
     assert store.rows("SELECT note FROM scans")[0]["note"].count("；") == 1
 
 
+def test_a_scan_that_fails_half_way_leaves_nothing(tmp_path, monkeypatch, capsys):
+    from polysoccer import __main__ as cli, rules
+    from polysoccer.store import Store
+
+    def broken(*_):
+        raise sqlite3.OperationalError("disk I/O error")
+
+    path = tmp_path / "s.sqlite"
+    monkeypatch.setattr(rules, "decide", broken)
+    assert cli.main(["--db", str(path), "--leagues", "es2", "scan"], M.Market(), M.before(20)) == 2
+    assert "什么都没记" in capsys.readouterr().err
+    kept = Store(path)
+    assert not any(kept.rows(f"SELECT 1 FROM {t}") for t in ("scans", "matches", "contracts", "anchors", "quotes"))
+    kept.close()
+
+
 def test_without_books_nothing_is_recorded(store):
     market = M.Market()
     market.broken = {"books"}
     with pytest.raises(Unavailable):
         scan(store, market, M.before(20), ["es2"])
+    assert not store.rows("SELECT 1 FROM scans")
+
+
+def with_bid(store):
+    market = M.Market()
+    market.half = {"btts": 0.03}
+    market.shift = {"btts": -0.07}
+    scan(store, market, M.before(20), ["es2"])
+    (bid,) = bets(store)
+    assert bid["style"] == "make" and bid["until"] is None
+    return market
+
+
+def test_a_bid_goes_when_its_match_is_no_longer_listed(store):
+    market = with_bid(store)
+    market.listed = []
+    assert scan(store, market, M.before(19), ["es2"]).withdrawn == 1
+    assert bets(store)[0]["until"] == stamp(M.before(19))
+
+
+def test_a_bid_goes_when_its_own_book_is_missing(store):
+    market = with_bid(store)
+    market.half["btts"] = 0.6  # leaves it without a book
+    seen = scan(store, market, M.before(19), ["es2"])
+    assert seen.priced == 1 and seen.withdrawn == 1 and bets(store)[0]["until"] == stamp(M.before(19))
+
+
+def test_bids_in_leagues_that_were_not_read_stand(store):
+    market = with_bid(store)
+    assert scan(store, market, M.before(19), ["epl"]).withdrawn == 0  # another league only
+    market.broken = {"events 11"}
+    assert scan(store, market, M.before(18), ["es2", "epl"]).withdrawn == 0  # its own could not be read
+    assert bets(store)[0]["until"] is None
+
+
+def test_bids_and_quotes_are_dated_by_when_the_books_were_in(store):
+    market = M.Market()
+    market.half = {"btts": 0.03}
+    market.shift = {"btts": -0.07}
+    scan(store, market, M.before(20), ["es2"], lambda: M.before(19.9))
+    assert bets(store)[0]["at"] == stamp(M.before(19.9)) and bets(store)[0]["hours"] == pytest.approx(19.9)
+    assert store.rows("SELECT DISTINCT at FROM quotes")[0]["at"] == stamp(M.before(19.9))
+
+
+def test_the_next_look_is_kept_beside_the_first(store):
+    market = M.Market()
+    price = market.mid(BTTS.yes)
+    first = "SELECT later, later_at FROM quotes WHERE slot=1 AND yes=?"
+    scan(store, market, M.before(20), ["es2"])
+    market.shift = {"btts": 0.01}
+    scan(store, market, M.before(19.95), ["es2"])  # three minutes on: as good as the same reading
+    assert store.rows(first, (BTTS.yes,))[0]["later"] is None
+    market.half = {"btts": 0.08}
+    scan(store, market, M.before(19.5), ["es2"])  # too wide to say anything
+    assert store.rows(first, (BTTS.yes,))[0]["later"] is None
+    market.half = {}
+    scan(store, market, M.before(19), ["es2"])
+    market.shift = {"btts": 0.05}
+    scan(store, market, M.before(18), ["es2"])
+    (row,) = store.rows(first, (BTTS.yes,))
+    assert row["later"] == pytest.approx(price + 0.01, abs=1e-3) and row["later_at"] == stamp(M.before(19))
 
 
 def test_a_new_kickoff_is_followed(store):
-    market = M.Market()
-    scan(store, market, M.before(20), ["es2"])
-    store.change("UPDATE contracts SET close=0.4, close_from='scan'")
+    with_bid(store)
+    store.change("UPDATE contracts SET close=0.4, close_from='scan', close_at='x'")
     listed = M.events(startTime="2027-01-20T17:30:00Z")
     for event in listed:
         for item in event["markets"]:
@@ -122,3 +200,8 @@ def test_a_new_kickoff_is_followed(store):
     scan(store, M.Market(listed), M.before(-30), ["es2"])
     assert moment(store.rows("SELECT kickoff FROM matches")[0]["kickoff"]).day == 20
     assert not store.rows("SELECT 1 FROM contracts WHERE close IS NOT NULL")
+    assert bets(store)[0]["until"] == stamp(M.before(-30))
+    # Quoted afresh for the new date, with the old quotes kept but out of the way.
+    scan(store, M.Market(listed), M.before(-38 * 24 + 20), ["es2"])
+    rows = store.rows("SELECT slot, hours FROM quotes WHERE yes=? ORDER BY slot", (BTTS.yes,))
+    assert len(rows) == 2 and rows[0]["slot"] < 0 and rows[1]["slot"] == 1

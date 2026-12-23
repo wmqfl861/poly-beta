@@ -18,13 +18,14 @@ CREATE TABLE IF NOT EXISTS contracts(
   yes TEXT PRIMARY KEY, no TEXT NOT NULL, match TEXT NOT NULL, condition TEXT NOT NULL,
   kind TEXT NOT NULL, side TEXT NOT NULL, line REAL, period TEXT NOT NULL, score TEXT,
   family TEXT NOT NULL, title TEXT NOT NULL, rate REAL NOT NULL, exponent REAL NOT NULL,
-  close REAL, close_from TEXT, paid REAL, paid_at TEXT);
+  close REAL, close_from TEXT, close_at TEXT, paid REAL, paid_at TEXT);
 CREATE TABLE IF NOT EXISTS anchors(
   scan INTEGER NOT NULL, match TEXT NOT NULL, home REAL, away REAL, rho REAL, miss REAL,
   markets INTEGER, note TEXT, PRIMARY KEY(scan, match));
 CREATE TABLE IF NOT EXISTS quotes(
   yes TEXT NOT NULL, version TEXT NOT NULL, slot INTEGER NOT NULL, scan INTEGER NOT NULL,
   at TEXT NOT NULL, hours REAL NOT NULL, bid REAL, ask REAL, fair REAL NOT NULL, error REAL NOT NULL,
+  later REAL, later_at TEXT,
   PRIMARY KEY(yes, version, slot));
 CREATE TABLE IF NOT EXISTS bets(
   id INTEGER PRIMARY KEY, version TEXT NOT NULL, scan INTEGER NOT NULL, match TEXT NOT NULL,

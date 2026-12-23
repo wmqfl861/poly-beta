@@ -53,7 +53,7 @@ def test_known_values():
         for c in (Contract("win", "home"), Contract("draw"), Contract("over", line=2.5), Contract("btts"),
                   Contract("score", score=(1, 1)), Contract("over", line=0.5, period="half"))
     ]  # fmt: skip
-    assert got == pytest.approx([0.44924, 0.28520, 0.44965, 0.50941, 0.13566, 0.67126], abs=1e-5)
+    assert got == pytest.approx([0.44924, 0.28520, 0.44965, 0.50941, 0.13566, 0.66723], abs=1e-5)
 
 
 def test_fit_finds_the_match_behind_the_prices():
@@ -93,3 +93,12 @@ def test_lopsided_matches_fit_too(rates):
     fitted = model.fit(main, model.prices(main, truth), [0.02] * len(main))
     assert abs(fitted.misses).max() < 0.004
     assert (fitted.scores.home, fitted.scores.away) == pytest.approx(rates, rel=0.03)
+
+
+def test_half_time_is_a_share_of_the_goals_expected():
+    """With a strong favourite, wide wins are thinned: the first half must not know better."""
+    scores = model.Scores(3.2, 0.5)
+    h, a = np.indices((model.GOALS, model.GOALS))
+    full, half = scores.full(), scores.half()
+    for goals in (h, a):
+        assert (half * goals).sum() == pytest.approx(model.FIRST_HALF * (full * goals).sum(), abs=1e-6)

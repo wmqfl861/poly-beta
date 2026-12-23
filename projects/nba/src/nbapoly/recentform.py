@@ -209,19 +209,20 @@ def results_markdown(store: Any, tz: tzinfo) -> str | None:
 
 
 def comparison_markdown(store: Any, *, simulations: int = 100_000) -> str | None:
-    """Old total against new on the games both rules recorded: which one the closing line
-    and the result went toward. Not part of the registered check."""
+    """Old total against new on the games both rules recorded in the same scan, so against
+    the same line: which one the closing line and the result went toward. Not part of the
+    registered check."""
     from .ownmodel import check_rows, misses as misses_of, movement_slope, results_slope
 
     new = {row.game: row for row in check_rows(store, "total", rule=RULE, simulations=simulations)}
     if not new:
         return None
     old = {row.game: row for row in check_rows(store, "total", simulations=simulations)}
-    both = sorted(set(old) & set(new))
+    both = sorted(g for g in set(old) & set(new) if old[g].taken_at == new[g].taken_at)
     out = [
         "## 总分新算法和原来的比（不属于登记的检验）",
         "",
-        f"两条规则都记了的 {len(both)} 场。斜率是 Polymarket 的总分到收盘、到赛果往模型那边走了差距的多少。",
+        f"两条规则在同一次扫描里都记了的 {len(both)} 场。斜率是 Polymarket 的总分到收盘、到赛果往模型那边走了差距的多少。",
         "",
         "| 算法 | 到收盘的斜率 | 到赛果的斜率 | 模型离赛果（分） |",
         "|---|---|---|---|",
