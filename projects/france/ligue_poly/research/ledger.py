@@ -87,7 +87,7 @@ def lineup_status_from_payload(payload: str | dict | None) -> str | None:
 
 def lineup_group(status: str | None) -> str:
     """报表用的简化首发状态：两队官方 / 一队官方 / 官方首发前 / 未知。"""
-    if not status:
+    if not isinstance(status, str) or not status:      # 有的行有、有的没有时，空值读出来是 NaN
         return "unknown"
     parts = status.split("/")
     off = sum(p.startswith("official") for p in parts)

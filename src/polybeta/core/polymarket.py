@@ -19,6 +19,7 @@ GAMMA = "https://gamma-api.polymarket.com"
 CLOB = "https://clob.polymarket.com"
 DATA = "https://data-api.polymarket.com"
 RETRY = frozenset({429, 500, 502, 503, 504})
+REFUSALS = frozenset({400, 404, 422})
 
 
 class Unavailable(RuntimeError):
@@ -26,7 +27,8 @@ class Unavailable(RuntimeError):
 
 
 class Refused(Unavailable):
-    """It answered, and does not take this question (HTTP 4xx)."""
+    """It is up and has no answer to this one question: it does not take it, or the answer
+    runs past every sensible number of pages. Asking for something else may well work."""
 
 
 def _chunks(items: list[str], size: int) -> Iterable[list[str]]:
@@ -70,7 +72,7 @@ class Client:
             if answer.status_code in RETRY:
                 problem = f"HTTP {answer.status_code}"
                 continue
-            if 400 <= answer.status_code < 500:
+            if answer.status_code in REFUSALS:
                 raise Refused(f"{url}: HTTP {answer.status_code}")
             if answer.status_code != 200:
                 raise Unavailable(f"{url}: HTTP {answer.status_code}")
@@ -89,24 +91,28 @@ class Client:
         """Every event the filters match (``series_id``, ``tag_id``, ``closed`` ...).
 
         Gamma keeps its old and its new markets apart and answers for one kind at a time,
-        so both are asked. A kind it refuses is fine as long as the other answers in full;
-        one that cannot be read is not, since its matches would seem to be gone."""
+        so both are asked. A kind it refuses from the start is fine as long as the other
+        answers in full; one that cannot be read, or that breaks off, is not, since its
+        matches would seem to be gone."""
         found: dict[str, dict] = {}
         refused = []
         for version in ("v1", "v2"):
             params = {**filters, "limit": 100, "version": version}
-            try:
-                for _ in range(max_pages):
+            for _ in range(max_pages):
+                try:
                     page = self._json(f"{GAMMA}/events/keyset", params=params)
-                    items, cursor = self._page(page)
-                    found.update((str(event.get("id")), event) for event in items)
-                    if not cursor or not items:
-                        break
-                    params["after_cursor"] = cursor
-                else:
-                    raise Unavailable(f"events ({version}): more than {max_pages} pages")
-            except Refused as error:
-                refused.append(f"{version}: {error}")
+                except Refused as error:
+                    if "after_cursor" in params:
+                        raise Unavailable(f"events ({version}) broke off: {error}") from error
+                    refused.append(f"{version}: {error}")
+                    break
+                items, cursor = self._page(page)
+                found.update((str(event.get("id")), event) for event in items)
+                if not cursor or not items:
+                    break
+                params["after_cursor"] = cursor
+            else:
+                raise Unavailable(f"events ({version}): more than {max_pages} pages")
         if len(refused) == 2:
             raise Unavailable("events: " + "; ".join(refused))
         return list(found.values())
@@ -180,7 +186,7 @@ class Client:
                     raise Unavailable("prices-history: more pages but no cursor")
                 params["cursor"] = more["next_cursor"]
             else:
-                raise Unavailable(f"prices-history: more than {max_pages} pages")
+                raise Refused(f"prices-history: more than {max_pages} pages")
         return sorted(out.items())
 
     def trades(self, condition: str, since: float, *, max_pages: int = 40) -> list[dict]:
@@ -209,4 +215,4 @@ class Client:
             if not more.get("next_cursor"):
                 raise Unavailable("trades: more pages but no cursor")
             params["cursor"] = more["next_cursor"]
-        raise Unavailable(f"trades: more than {max_pages} pages")
+        raise Refused(f"trades: more than {max_pages} pages")

@@ -9,7 +9,7 @@ older projects to them.
 from .book import Book, Fill
 from .fees import FREE, SPORTS, Fee
 from .payout import market_payouts, score_payout
-from .polymarket import Client, Unavailable
+from .polymarket import Client, Refused, Unavailable
 
 __all__ = [
     "FREE",
@@ -18,6 +18,7 @@ __all__ = [
     "Client",
     "Fee",
     "Fill",
+    "Refused",
     "Unavailable",
     "market_payouts",
     "score_payout",

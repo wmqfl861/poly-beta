@@ -184,8 +184,15 @@ def test_events_accepts_a_refusal_but_not_an_outage():
         return lambda m, u, sent: Answer({}, status) if sent["version"] == "v2" else {"events": [{"id": 1}]}
 
     assert len(client(half(400)).events()) == 1
-    with pytest.raises(Unavailable):  # half the matches would seem to be gone
-        client(half(503)).events()
+    for status in (503, 403):
+        with pytest.raises(Unavailable):  # half the matches would seem to be gone
+            client(half(status)).events()
+
+    def breaks_off(method, url, sent):
+        return Answer({}, 400) if "after_cursor" in sent else {"events": [{"id": 1}], "next_cursor": "x"}
+
+    with pytest.raises(Unavailable):
+        client(breaks_off).events()
     with pytest.raises(Unavailable):
         client(lambda *a: Answer({}, 400)).events()
     with pytest.raises(Unavailable):
@@ -318,6 +325,26 @@ def test_verdict_waits_for_a_checkpoint_and_then_stands():
     level = np.tile([1.0, -1.0], 75)
     assert _look(level, n, n) == "看不出优势（看到第 100 场）"
     assert _look(np.concatenate([level, good + 1]), np.arange(300), np.arange(300)) == "有优势（第 200 场时）"
+
+
+def test_the_first_look_that_crosses_settles_it():
+    n = np.arange(200)
+    rng = np.random.default_rng(6)
+    values = np.concatenate([rng.normal(0.5, 1, 100), rng.normal(-3, 1, 100)])
+    assert _look(values, n, n) == "有优势（第 100 场时）"
+
+
+def test_rows_that_turn_up_after_a_look_do_not_change_it():
+    rng = np.random.default_rng(7)
+    n = np.arange(100)
+    good = rng.normal(0.5, 1, 100)
+    # A second contract of every match gets its close the day after, and it is a bad one.
+    values, groups = np.concatenate([good, np.full(100, -9.0)]), np.concatenate([n, n])
+    when = np.concatenate([n, n + 1000])
+    assert _look(values, groups, when) == _look(good, n, n) == "有优势（第 100 场时）"
+    # A match counts from its first row on: match 0 is among the first hundred of 101.
+    values, groups = np.append(good, [good[0], -500.0]), np.append(n, [0, 100])
+    assert _look(values, groups, np.append(n, [5000, 101])) == "有优势（第 100 场时）"
 
 
 def test_verdict_counts_matches_not_bets():

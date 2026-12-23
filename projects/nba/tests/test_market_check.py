@@ -251,6 +251,7 @@ class FakeHttp:
         if url.endswith("/prices-history"):
             self.asked.append(("history", params["token_id"]))
             assert params["start"] < TIP.timestamp() < params["end"]
+            assert params["end"] - params["start"] <= 15 * 86400  # the longest it answers for
             point = {"resolution_seconds": 600}
             return {
                 "data": [
