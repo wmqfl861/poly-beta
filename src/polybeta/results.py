@@ -1,0 +1,392 @@
+"""``poly results``: every project's paper record, judged by one yardstick.
+
+Each project keeps its ledger in a form of its own, and its own report counts it in its own
+way. Here every ledger is read into the same few numbers per bet: what a share cost with the
+fee, what it closed at, what it paid. Then the same two questions are asked of each rule: is
+the closing price above the cost, and what came back. Ledgers are opened for reading only.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import math
+import sqlite3
+import subprocess
+import sys
+import tempfile
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import TextIO
+
+from .core import evidence
+from .registry import ROOT, Project
+
+SECOND_LOOK = timedelta(hours=2.75)
+WIDEST = 0.12
+"""A wider book has no middle price worth the name."""
+USEFUL = 0.10
+"""Share of the gap below which a model counts as knowing nothing (as in ``poly soccer``)."""
+
+
+@dataclass(frozen=True)
+class Bet:
+    """One settled paper bet."""
+
+    rule: str
+    """The rule or sample it counts for; samples are never added together."""
+    match: str
+    cost: float
+    """Per share, fee included."""
+    stake: float
+    profit: float
+    close: float | None = None
+    """The closing middle price of what was bought."""
+    when: str = ""
+    """When it was settled, or the start of play where a ledger does not say."""
+
+
+@dataclass(frozen=True)
+class View:
+    """A fair price on record beside the market's then, some hours later and at the close."""
+
+    rule: str
+    match: str
+    fair: float
+    mid: float
+    later: float
+    close: float
+    when: str = ""
+
+
+def _number(value: object) -> float | None:
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _rows(path: Path, sql: str) -> list[sqlite3.Row]:
+    # immutable is not used: a ledger may be written to by a scan at the same moment.
+    db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=30)
+    try:
+        db.row_factory = sqlite3.Row
+        return db.execute(sql).fetchall()
+    finally:
+        db.close()
+
+
+def _bet(
+    rule: object, match: object, cost: object, stake: object, profit: object, close: object, when: object
+) -> Bet | None:
+    price, spent, won = _number(cost), _number(stake), _number(profit)
+    if price is None or not 0 < price < 1.2 or not spent or spent <= 0 or won is None:
+        return None
+    return Bet(str(rule or "没写"), str(match), price, spent, won, _number(close), str(when or ""))
+
+
+@dataclass(frozen=True)
+class Reading:
+    """A look at one token's price, with what a model made of it if one was asked."""
+
+    token: str
+    match: str
+    at: datetime
+    mid: float
+    close: float | None = None
+    rule: str = ""
+    fair: float | None = None
+    known: str = ""
+    """When the close was known."""
+
+
+def _views(readings: Iterable[Reading]) -> Iterator[View]:
+    """Per rule and token the first fair price, against a second look at the market hours
+    later: what was off in one look alone must not count as the market coming round."""
+    looks: dict[str, list[Reading]] = {}
+    for reading in readings:
+        looks.setdefault(reading.token, []).append(reading)
+    for several in looks.values():
+        several.sort(key=lambda r: r.at)
+        done = set()
+        for first in several:
+            if first.fair is None or first.close is None or first.rule in done:
+                continue
+            done.add(first.rule)
+            later = next((r for r in several if r.at >= first.at + SECOND_LOOK), None)
+            if later is not None:
+                yield View(first.rule, first.match, first.fair, first.mid, later.mid, first.close, first.known)
+
+
+def _middle(row: Mapping | sqlite3.Row) -> float | None:
+    bid, ask = _number(row["bid"]), _number(row["ask"])
+    return (bid + ask) / 2 if bid is not None and ask is not None and 0 < ask - bid <= WIDEST else None
+
+
+# ------------------------------------------------------------- one reader per ledger
+def _soccer(path: Path) -> Iterator[Bet | View | None]:
+    """Its bets. How far prices came round is in its own report."""
+    for r in _rows(
+        path,
+        "SELECT b.*, c.close_at FROM bets b JOIN contracts c ON c.yes=b.yes WHERE b.state='settled'",
+    ):
+        rule = f"{r['version']} {'吃单' if r['style'] == 'take' else '挂单'}"
+        spent = r["filled"] * r["cost"]
+        known = max(r["settled_at"] or "", r["close_at"] or "")
+        yield _bet(rule, r["match"], r["cost"], spent, r["filled"] * r["paid"] - spent, r["close"], known)
+
+
+def _england(path: Path) -> Iterator[Bet | View | None]:
+    for r in _rows(
+        path,
+        "SELECT * FROM orders WHERE mode='paper' AND pnl IS NOT NULL AND filled_size > 0",
+    ):
+        fee = r["fee_per_share"] if "fee_per_share" in r.keys() else None
+        cost = (_number(r["price"]) or 0.0) + (_number(fee) or 0.0)
+        spent, known = cost * r["filled_size"], r["settled_utc"] or r["kickoff_utc"]
+        yield _bet("模拟单", r["match_key"], cost, spent, r["pnl"], r["closing_price"], known)
+    rows = _rows(
+        path,
+        "SELECT token_id, match_key, kickoff_utc, created_utc, kind, scheme, code_version, p_model, bid, ask"
+        " FROM shadow_records WHERE bid IS NOT NULL AND ask IS NOT NULL ORDER BY kind = 'close', created_utc",
+    )
+    last = ("close", "pre_close")
+    closes = {r["token_id"]: _middle(r) for r in rows if r["kind"] in last and 0 < r["ask"] - r["bid"] <= 0.0401}
+    yield from _views(
+        Reading(
+            r["token_id"], r["match_key"], datetime.fromisoformat(r["created_utc"]), mid, closes.get(r["token_id"]),
+            f"{str(r['code_version'] or '').split('+')[0]} {r['scheme']}",
+            _number(r["p_model"]) if r["kind"] == "decision" else None, str(r["kickoff_utc"] or ""),
+        )
+        for r in rows
+        if r["kind"] not in last and (mid := _middle(r)) is not None
+    )  # fmt: skip
+
+
+def _spain(path: Path) -> Iterator[Bet | View | None]:
+    for r in _rows(path, "SELECT * FROM bets WHERE status IN ('won','lost') AND mode='paper'"):
+        rule = f"{r['strategy'] or '没写'} {'挂单' if r['maker'] else '吃单'}"
+        shares = _number(r["shares"])
+        cost = (_number(r["stake"]) or 0) / shares if shares else None
+        yield _bet(rule, r["match_key"], cost, r["stake"], r["pnl"], r["close_price"], r["settled_at"])
+    # is_first: the first of a market's two tokens. The other one says the same again.
+    yield from _views(
+        Reading(
+            r["token_id"], r["match_key"], datetime.fromisoformat(r["created"]), mid, _number(r["close_mid"]),
+            str(r["strategy"] or "没写"), _number(r["q"]), str(r["settled_at"] or ""),
+        )
+        for r in _rows(path, "SELECT * FROM quotes WHERE is_first=1")
+        if (mid := _middle(r)) is not None
+    )  # fmt: skip
+
+
+def _france(path: Path) -> Iterator[Bet | View | None]:
+    # One entry policy: the three others hold the same shares at other moments.
+    for r in _rows(path, "SELECT * FROM ledger WHERE policy='last' AND settled_at IS NOT NULL"):
+        keys = r.keys()
+        sample = (r["sample"] if "sample" in keys else None) or "旧账本"
+        shadow = "影子" if "shadow" in keys and r["shadow"] else "推荐"
+        rule = f"{sample} {shadow}"
+        yield _bet(rule, r["match_key"], r["eff_price"], 1.0, r["pnl_flat"], r["close_mid"], r["settled_at"])
+
+
+def _table(path: Path) -> Iterator[dict[str, str]]:
+    with path.open(encoding="utf-8-sig", newline="") as text:
+        yield from csv.DictReader(text)
+
+
+def _germany(path: Path) -> Iterator[Bet | View | None]:
+    for r in _table(path):
+        if r.get("status") != "settled":
+            continue
+        band = "" if str(r.get("in_band")).lower() != "false" else " 区间外"
+        rule = f"ruleset {(r.get('ruleset') or '').split('.')[0] or '没写'}{band}"
+        bid, ask = _number(r.get("close_bid")), _number(r.get("close_ask"))
+        hours = _number(r.get("close_hrs"))
+        fresh = bid is not None and ask is not None and 0 < ask - bid <= 0.10 and (hours or 99) <= 3
+        match = f"{r['league']}|{r['home']}|{r['away']}|{r['kickoff_utc'][:16]}"
+        close = (bid + ask) / 2 if fresh else None  # type: ignore[operator]
+        yield _bet(rule, match, r["cost"], 1.0, r["pnl"], close, r["kickoff_utc"])
+
+
+def _italy(path: Path) -> Iterator[Bet | View | None]:
+    for r in _table(path):
+        filled = (_number(r["份数"]) or 0.0) * (_number(r["成交比例"]) or 0.0)
+        if r["状态"] != "已结算" or not filled:
+            continue
+        rule = f"{r['规则']} {r['动作']}"
+        spent = filled * (_number(r["单价"]) or 0.0)
+        match = f"{r['主队']}|{r['客队']}|{r['开球'][:10]}"
+        yield _bet(rule, match, r["单价"], spent, r["盈亏"], r["开赛价"], r["结算时间"])
+
+
+def _nba(path: Path) -> Iterator[Bet | View | None]:
+    """Settling an NBA bet takes the project's own review code, so its own ledger is asked."""
+    project = ROOT / "projects" / "nba"
+    with tempfile.TemporaryDirectory() as folder:
+        out = Path(folder) / "ledger.csv"
+        subprocess.run(
+            [sys.executable, "-m", "nbapoly", "ledger", "--db", str(path.resolve()), "--csv", str(out)],
+            cwd=project,
+            env={**_environment(), "PYTHONPATH": str(project / "src")},
+            check=True,
+            capture_output=True,
+        )
+        text = out.read_text(encoding="utf-8-sig")
+    for r in csv.DictReader(io.StringIO(text)):
+        if r["盈亏"]:
+            yield _bet(r["规则"], r["比赛代码"], r["每份成本"], r["金额"], r["盈亏"], r["收盘价"], r["开赛"])
+
+
+def _environment() -> dict[str, str]:
+    import os
+
+    return dict(os.environ)
+
+
+#: Where each project keeps its paper ledger unless told otherwise, and how to read it.
+LEDGERS: dict[str, tuple[str, Callable[[Path], Iterable[Bet | View | None]]]] = {
+    "soccer": ("data/soccer.sqlite", _soccer),
+    "nba": ("data/nbapoly.sqlite", _nba),
+    "england": ("data/engpoly.db", _england),
+    "spain": ("data/lpoly.sqlite", _spain),
+    "germany": ("data/paper/experimental.csv", _germany),
+    "italy": ("data/paper_trades.csv", _italy),
+    "france": ("data/ligue_poly.sqlite", _france),
+}
+
+
+def read(project: str, path: Path) -> tuple[list[Bet], list[View], int]:
+    """Settled bets, prices with a close, and how many records could not be used."""
+    bets, views, unusable = [], [], 0
+    for item in LEDGERS[project][1](path):
+        if isinstance(item, Bet):
+            bets.append(item)
+        elif isinstance(item, View):
+            views.append(item)
+        else:
+            unusable += 1
+    return bets, views, unusable
+
+
+def _shown(e: evidence.Estimate, digits: int = 1) -> str:
+    if not e.n or not math.isfinite(e.value):
+        return "—"
+    text = f"{100 * e.value:+.{digits}f}"
+    return text if not math.isfinite(e.error) else f"{text}（{100 * e.low:+.{digits}f} 到 {100 * e.high:+.{digits}f}）"
+
+
+def _groups(items: Iterable, key: str = "rule") -> dict[str, list]:
+    out: dict[str, list] = {}
+    for item in items:
+        out.setdefault(getattr(item, key), []).append(item)
+    return dict(sorted(out.items()))
+
+
+def _order(items: Iterable[Bet | View]) -> list[float]:
+    """Their moments as numbers: only which came first matters."""
+    times = [item.when for item in items]
+    place = {t: float(n) for n, t in enumerate(sorted(set(times)))}
+    return [place[t] for t in times]
+
+
+def closing_value(bets: Iterable[Bet]) -> evidence.Estimate:
+    """Closing price less cost, per share bought."""
+    bets = list(bets)
+    shares = [b.stake / b.cost for b in bets]
+    gained = [n * (b.close - b.cost) for n, b in zip(shares, bets, strict=True)]  # type: ignore[operator]
+    return evidence.ratio(gained, shares, [b.match for b in bets])
+
+
+def came_round(views: Iterable[View]) -> evidence.Estimate:
+    views = list(views)
+    return evidence.movement(*([getattr(v, k) for v in views] for k in ("fair", "mid", "later", "close", "match")))
+
+
+def _said(items: list, estimate: Callable[[list], evidence.Estimate], floor: float = 0.0) -> str:
+    return evidence.verdict(
+        lambda keep: estimate([x for x, k in zip(items, keep, strict=True) if k]),
+        [x.match for x in items], _order(items), floor=floor,
+    )  # fmt: skip
+
+
+def bet_lines(name: str, bets: Iterable[Bet]) -> list[str]:
+    lines = []
+    for rule, group in _groups(bets).items():
+        closed = [b for b in group if b.close is not None]
+        back = evidence.ratio([b.profit for b in group], [b.stake for b in group], [b.match for b in group])
+        said = _said(closed, closing_value)
+        if len(closed) < 0.8 * len(group):
+            said = f"收盘价不全（{len(closed)}/{len(group)}）"
+        lines.append(
+            f"| {name} | {rule} | {len(group)} | {len({b.match for b in group})} | "
+            f"{_shown(closing_value(closed))} | {_shown(back)} | {said} |"
+        )
+    return lines
+
+
+def view_lines(name: str, views: Iterable[View]) -> list[str]:
+    lines = []
+    for rule, group in _groups(views).items():
+        slope = came_round(group)
+        said = _said(group, came_round, USEFUL)
+        lines.append(f"| {name} | {rule} | {len(group)} | {slope.groups} | {_shown(slope, 0)} | {said} |")
+    return lines
+
+
+def results(projects: Iterable[Project], *, out: TextIO, paths: Mapping[str, Path] | None = None) -> int:
+    """The two tables over the ledgers that are there. 1 when one is there and cannot be read."""
+    paths = paths or {}
+    bets: list[str] = []
+    views: list[str] = []
+    notes: list[str] = []
+    status = 0
+    for project in projects:
+        if project.key not in LEDGERS:
+            continue
+        path = paths.get(project.key) or project.path / LEDGERS[project.key][0]
+        if not path.exists():
+            notes.append(f"{project.name}：还没有账本（{path}）")
+            continue
+        try:
+            found, seen, unusable = read(project.key, path)
+        except (sqlite3.Error, OSError, KeyError, ValueError, subprocess.CalledProcessError) as error:
+            detail = error.stderr.decode(errors="replace").strip().splitlines()[-1:] if isinstance(
+                error, subprocess.CalledProcessError) and error.stderr else [str(error)]
+            notes.append(f"{project.name}：账本读不了（{type(error).__name__}: {''.join(detail)}）")
+            status = 1
+            continue
+        bets += bet_lines(project.name, found)
+        views += view_lines(project.name, seen)
+        if not found:
+            notes.append(f"{project.name}：还没有已结算的模拟单")
+        if unusable:
+            notes.append(f"{project.name}：{unusable} 笔缺成本、金额或盈亏，没算进来")
+    print("# 模拟盘成绩：同一把尺子\n", file=out)
+    if bets:
+        print("## 模拟单\n", file=out)
+        print("| 项目 | 规则或样本 | 已结算 | 场次 | 收盘价 − 成本（分/份） | 收益率 % | 结论 |", file=out)
+        print("| --- | --- | --- | --- | --- | --- | --- |", file=out)
+        print("\n".join(bets) + "\n", file=out)
+    if views:
+        print("## 算出来的价，市场后来追了多少\n", file=out)
+        print("| 项目 | 规则或样本 | 合约 | 场次 | 到收盘追回 % | 结论 |", file=out)
+        print("| --- | --- | --- | --- | --- | --- |", file=out)
+        print("\n".join(views) + "\n", file=out)
+        print(
+            "从大约 3 小时后的第二次报价算起，只读到过一次报价的合约没算。追回不到 "
+            f"{100 * USEFUL:.0f}% 就算没有用。足球新程序的这一项看 poly soccer report。\n",
+            file=out,
+        )
+    print(
+        "成本含手续费，括号里是 95% 区间，按比赛算。结论看收盘价，只看最先结算的 "
+        f"{' / '.join(str(c) for c in evidence.CHECKPOINTS)} 场，中间不变；不同规则和样本不合计。"
+        "规则列得多，碰运气也会有个别显示有优势，单独一条不要当真。",
+        file=out,
+    )
+    for note in notes:
+        print(f"- {note}", file=out)
+    return status

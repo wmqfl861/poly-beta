@@ -3,21 +3,12 @@ the shared rules, so that a change in one place cannot drift away unnoticed."""
 
 from __future__ import annotations
 
-import sys
-
 import numpy as np
 import pytest
 
 from polybeta.core import Fee, score_payout
-from polybeta.registry import PROJECTS
 
-@pytest.fixture(autouse=True, scope="module")
-def _projects_importable():
-    before = list(sys.path)
-    sys.path += [str(p.path / path) for p in PROJECTS for path in p.python_paths]
-    yield
-    sys.path[:] = before
-
+pytestmark = pytest.mark.usefixtures("projects_importable")
 
 PRICES = [0.03, 0.10, 0.37, 0.50, 0.82, 0.97]
 SCORES = [(h, a) for h in range(6) for a in range(6)]

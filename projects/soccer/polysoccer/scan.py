@@ -23,10 +23,11 @@ from .store import Store, moment, stamp
 #: it ends up being the closing price.
 SLOTS = (36.0, 24.0, 12.0, 6.0, 3.0, 1.0)
 LAST = len(SLOTS) - 1
-SECOND_LOOK = timedelta(hours=3)
+SECOND_LOOK = timedelta(hours=2.75)
 """The next look at a price, at least this much later, is kept beside the first: what was off
 in one reading must not count as the price coming round (``polybeta.core.evidence``). Hours
-and not minutes, because an order nobody means any more can stand for a while."""
+and not minutes, because an order nobody means any more can stand for a while; a little
+less than three, so that the next of three-hourly scans is not a minute too early."""
 
 
 @lru_cache

@@ -1,0 +1,231 @@
+from __future__ import annotations
+
+import io
+import json
+import os
+import sqlite3
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from polybeta import cli, upkeep
+from polybeta.registry import find
+
+NOW = datetime(2026, 12, 23, 12, tzinfo=timezone.utc)
+
+
+def log(folder, *runs, project="soccer"):
+    """(command, hours ago, exit code) each."""
+    folder.mkdir(exist_ok=True)
+    with (folder / f"{project}.jsonl").open("w") as out:
+        for command, ago, code in runs:
+            began = (NOW - timedelta(hours=ago)).isoformat()
+            out.write(json.dumps({"project": project, "command": command, "began": began, "seconds": 5, "code": code}) + "\n")
+
+
+def health(path):
+    out = io.StringIO()
+    return upkeep.health(out=out, now=NOW, folder=path), out.getvalue()
+
+
+# -------------------------------------------------------------------- the run log
+@pytest.mark.parametrize(
+    "argv, word",
+    [
+        (["scan", "--db", "x"], "scan"),
+        (["--leagues", "epl", "scan"], "scan"),
+        (["--db", "data/x.sqlite", "report"], "report"),
+        (["--kickoff-within", "9"], "（无）"),
+        ([], "（无）"),
+    ],
+)
+def test_the_command_among_the_arguments(argv, word):
+    assert upkeep.command_word(argv) == word
+
+
+def test_every_run_leaves_a_line_without_its_arguments(tmp_path):
+    def runner(cmd, *, cwd, env):
+        return 3
+
+    code = cli.main(["soccer", "--db", "/home/me/secret.sqlite", "scan"], out=io.StringIO(), runner=runner)
+    assert code == 3
+    (run,) = upkeep.runs()
+    assert (run.project, run.command, run.code) == ("soccer", "scan", 3)
+    assert "secret" not in (upkeep.LOGS / "soccer.jsonl").read_text()
+    cli.main(["soccer", "--help"], out=io.StringIO(), runner=runner)
+    assert len(upkeep.runs()) == 1
+
+
+def test_a_log_that_cannot_be_written_stops_nothing(tmp_path, monkeypatch):
+    blocked = tmp_path / "file"
+    blocked.write_text("")
+    monkeypatch.setattr(upkeep, "LOGS", blocked)
+    assert cli.main(["soccer", "scan"], out=io.StringIO(), runner=lambda *a, **k: 0) == 0
+
+
+# ------------------------------------------------------------------------- health
+def test_all_well(tmp_path):
+    path = tmp_path / "r"
+    log(path, *(("scan", h, 0) for h in range(10, 0, -1)))
+    code, text = health(path)
+    assert code == 0 and "都正常" in text
+
+
+def test_a_failing_command_is_said_with_its_last_success(tmp_path):
+    path = tmp_path / "r"
+    log(path, ("scan", 5, 0), ("scan", 4, 1), ("scan", 3, 2), ("settle", 2, 0))
+    code, text = health(path)
+    assert code == 1 and "最近连续 2 次没跑好（退出码 2），上次成功是 12-23 07:00 UTC" in text and "1 项有问题" in text
+
+
+def test_a_command_that_stopped_coming_is_said(tmp_path):
+    path = tmp_path / "r"
+    log(path, *(("scan", h, 0) for h in range(20, 6, -1)))
+    code, text = health(path)
+    assert code == 1 and "平常隔 1.0 小时跑一次，现在已经 7.0 小时没跑" in text
+    log(path, *(("settle", h, 0) for h in (24 * 5, 24 * 4, 24 * 3, 24 * 2, 24)), project="spain")
+    assert "spain | settle | 5" in health(path)[1] and "1 项有问题" in health(path)[1]
+    log(path, *(("scan", h, 0) for h in range(20, 0, -1)))
+    assert health(path)[0] == 0  # a day away is usual for a daily one
+
+
+def test_a_try_by_hand_long_ago_is_no_alarm(tmp_path):
+    path = tmp_path / "r"
+    log(path, ("study", 24 * 9, 1))
+    assert health(path)[0] == 0
+    log(path, ("study", 5, 1))
+    assert health(path)[0] == 1
+
+
+def test_a_torn_line_is_passed_over(tmp_path):
+    path = tmp_path / "r"
+    log(path, ("scan", 1, 0))
+    with (path / "soccer.jsonl").open("a") as out:
+        out.write('{"project": "soc')
+    assert len(upkeep.runs(path)) == 1 and health(tmp_path / "none")[0] == 0
+
+
+# ------------------------------------------------------------------------- backup
+def database(path, bets: int):
+    db = sqlite3.connect(path)
+    db.executescript("DROP TABLE IF EXISTS bets; CREATE TABLE bets(id INTEGER PRIMARY KEY)")
+    db.executemany("INSERT INTO bets VALUES (?)", [(i,) for i in range(bets)])
+    db.commit()
+    db.close()
+
+
+def count(path) -> int:
+    db = sqlite3.connect(path)
+    try:
+        return db.execute("SELECT COUNT(*) FROM bets").fetchone()[0]
+    finally:
+        db.close()
+
+
+def test_backup_keeps_the_newest_and_yesterdays(tmp_path):
+    source, target = tmp_path / "live.sqlite", tmp_path / "backup" / "live.sqlite"
+    older = target.with_name("live.sqlite.prev")
+    database(source, 3)
+    assert upkeep.keep(source, target, ("bets",), NOW) == "bets 3"
+    database(source, 5)
+    upkeep.keep(source, target, ("bets",), NOW)
+    assert (count(target), count(older)) == (5, 3)
+    database(source, 6)
+    upkeep.keep(source, target, ("bets",), NOW + timedelta(hours=5))
+    assert (count(target), count(older)) == (6, 3)  # the older one stays for a day
+    database(source, 7)
+    upkeep.keep(source, target, ("bets",), NOW + timedelta(hours=30))
+    assert (count(target), count(older)) == (7, 6)
+    assert sorted(os.listdir(target.parent)) == ["live.sqlite", "live.sqlite.prev"]
+
+
+def test_backup_refuses_an_older_record(tmp_path):
+    source, target = tmp_path / "live.sqlite", tmp_path / "copy.sqlite"
+    database(source, 9)
+    upkeep.keep(source, target, ("bets",), NOW)
+    database(source, 2)
+    with pytest.raises(ValueError, match="bets 2 比 9 少"):
+        upkeep.keep(source, target, ("bets",), NOW)
+    assert count(target) == 9 and not (tmp_path / "copy.sqlite.new").exists()
+
+
+def test_backup_of_a_table_file(tmp_path):
+    source, target = tmp_path / "p.csv", tmp_path / "b" / "p.csv"
+    source.write_text("a\n1\n2\n")
+    assert upkeep.keep(source, target, (), NOW) == "行 3"
+    source.write_text("a\n1\n")
+    with pytest.raises(ValueError):
+        upkeep.keep(source, target, (), NOW)
+
+
+def test_the_command_backs_up_what_is_there(tmp_path, monkeypatch):
+    project = find("soccer")
+    source = tmp_path / "s.sqlite"
+    db = sqlite3.connect(source)
+    db.executescript("CREATE TABLE scans(id); CREATE TABLE quotes(id); CREATE TABLE bets(id); INSERT INTO bets VALUES (1)")
+    db.close()
+    monkeypatch.setitem(upkeep.RECORDS, "soccer", {str(source): ("scans", "quotes", "bets")})
+    out = io.StringIO()
+    assert upkeep.backup(tmp_path / "to", [project, find("nba")], out=out, now=NOW) == 0
+    assert "s.sqlite 备份好了（scans 0，quotes 0，bets 1）" in out.getvalue() and "poly nba routine" in out.getvalue()
+    assert (tmp_path / "to" / "soccer" / "s.sqlite").exists()
+
+
+def test_a_container_that_comes_and_goes(tmp_path, monkeypatch):
+    """Each run starts on an empty disk: bring the record in, add to it, put it back."""
+    project, box = find("soccer"), tmp_path / "box"
+    source = box / "data" / "s.sqlite"
+    monkeypatch.setitem(upkeep.RECORDS, "soccer", {str(source): ("bets",)})
+    keep = tmp_path / "kept"
+    for day in range(3):
+        monkeypatch.setattr(upkeep, "LOGS", box / f"logs{day}")
+        out = io.StringIO()
+        assert upkeep.restore(keep, [project], out=out) == 0
+        assert ("取回来了" in out.getvalue()) == (day > 0)
+        if day == 0:
+            source.parent.mkdir(parents=True)
+        assert (count(source) if source.exists() else 0) == day
+        database(source, day + 1)
+        upkeep.note_run("soccer", ["scan"], NOW + timedelta(days=day), 0)
+        assert len(upkeep.runs()) == day + 1
+        assert upkeep.backup(keep, [project], out=io.StringIO(), now=NOW) == 0
+        source.unlink()
+
+
+def test_restore_never_replaces_what_is_here(tmp_path, monkeypatch):
+    project, source, keep = find("soccer"), tmp_path / "s.sqlite", tmp_path / "kept"
+    monkeypatch.setitem(upkeep.RECORDS, "soccer", {str(source): ("bets",)})
+    database(source, 5)
+    upkeep.backup(keep, [project], out=io.StringIO(), now=NOW)
+    database(source, 7)
+    out = io.StringIO()
+    assert upkeep.restore(keep, [project], out=out) == 0 and out.getvalue() == ""  # newer here
+    database(source, 2)
+    assert upkeep.restore(keep, [project], out=out) == 1 and "比备份旧" in out.getvalue()
+    assert count(source) == 2
+    source.unlink()
+    (tmp_path / "s.sqlite-wal").write_bytes(b"left over")  # would be read into the restored one
+    assert upkeep.restore(keep, [project], out=out) == 1 and not source.exists()
+
+
+def test_the_commands_are_there(tmp_path):
+    out = io.StringIO()
+    assert cli.main(["health"], out=out) == 0 and "还没有运行记录" in out.getvalue()
+    assert cli.main(["backup"], out=io.StringIO()) == cli.main(["restore"], out=io.StringIO()) == 2
+    assert cli.main(["restore", str(tmp_path / "none"), "soccer"], out=out) == 0
+    assert cli.main(["results", "nobody"], out=io.StringIO()) == 2
+
+
+def test_what_is_backed_up_is_what_the_projects_write():
+    """The tables named here exist in the projects' own schemas."""
+    import re
+
+    schemas = {
+        "soccer": "polysoccer/store.py", "england": "engpoly/storage.py",
+        "spain": "lpoly/storage.py", "france": "ligue_poly/store.py",
+    }  # fmt: skip
+    for key, file in schemas.items():
+        text = (find(key).path / file).read_text(encoding="utf-8")
+        made = set(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", text))
+        for tables in upkeep.RECORDS[key].values():
+            assert set(tables) <= made, key
