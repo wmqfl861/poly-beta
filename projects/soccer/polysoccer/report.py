@@ -261,15 +261,17 @@ def replay(trades: Sequence[dict], tick: float = 0.01) -> list[dict]:
     above: here every bid stands at the most a share is worth to it. That pays more than the
     real bid would, and takes sales after a fall that the real one would have been too low
     for, so on this count what comes out is rather too low than too high. As in the ledger a contract keeps
-    the side it began on, gets one stake, and fewer than ``MIN_SHARES`` are no purchase."""
-    sides: dict[str, str] = {}
+    the side it began on, at the first look and bought or not, gets one stake, and fewer than
+    ``MIN_SHARES`` are no purchase."""
     held: dict[str, list[dict]] = defaultdict(list)
     for row in sorted(trades, key=lambda r: -r["hours"]):
         if row["seen_mid"] is None or row["seen_fair"] < row["seen_mid"] or not bets_on(row["family"]):
             continue
+        if row["first_fair"] < row["first_mid"]:
+            continue
         value = row["seen_mid"] + TRUST * (row["seen_fair"] - row["seen_mid"])
         price = math.floor((value - MAKE_EDGE) / tick + 1e-9) * tick
-        if not PRICES[0] <= price <= PRICES[1] or sides.setdefault(row["yes"], row["side"]) != row["side"]:
+        if not PRICES[0] <= price <= PRICES[1]:
             continue
         left = STAKE - sum(r["filled"] * r["price"] for r in held[row["yes"]])
         if price >= row["bid"] - 1e-9 and left > 1e-9:

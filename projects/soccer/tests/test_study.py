@@ -193,7 +193,7 @@ def test_how_far_to_trust_the_fitted_price():
 def deal(hours: float, bid: float, **changes) -> dict:
     """A hit bid in a book three cents to either side of 0.50, worth 0.52 by the fit."""
     row = {"match": "a", "yes": "1", "side": "yes", "hours": hours, "bid": bid, "size": 10.0, "mid": 0.50, "family": "half"}
-    return row | {"seen_mid": 0.50, "seen_fair": 0.52, "close": 0.51, "paid": 1.0} | changes
+    return row | {"seen_mid": 0.50, "seen_fair": 0.52, "first_mid": 0.50, "first_fair": 0.51, "close": 0.51, "paid": 1.0} | changes
 
 
 def test_replays_what_the_rules_would_have_bought():
@@ -211,12 +211,21 @@ def test_replays_what_the_rules_would_have_bought():
     # One stake in all, the earliest sales first.
     many = replay([deal(h, 0.45, size=30.0, close=None) for h in (2, 20, 10)])
     assert [r["hours"] for r in many] == [20, 10] and sum(r["filled"] * r["price"] for r in many) == pytest.approx(STAKE)
-    # The contract stays with the side it began on, as in the ledger.
-    turned = [deal(20, 0.45), deal(10, 0.45, side="no")]
-    assert [r["side"] for r in replay(turned)] == ["yes"] and len(replay([turned[0], turned[1] | {"yes": "2"}])) == 2
+    # The contract stays with the side it began on, as in the ledger, bought or not.
+    assert not replay([deal(20, 0.45, first_fair=0.49)])
     said = replay_text([deal(20, 0.45), deal(19, 0.45, match="b", yes="2")], 3)
     assert "2 个合约" in said and "2 场（一共 3 场）" in said and f"赚 +{100 * (0.51 - top) / top:.1f}" in said
     assert "一笔也碰不上" in replay_text([], 3)
+
+
+def test_the_side_is_settled_at_the_first_look(tmp_path):
+    """Dear for the first day and cheap after: it would have begun with no and stayed there."""
+    from polysoccer.report import replay
+
+    market = over(first_to_score_home=[(42, 0.03), (20, -0.03)])
+    market.done[FIRST.condition] = [trade(10, FIRST.yes, "SELL", 0.45)]
+    (row,) = run(market, tmp_path).trades
+    assert row["seen_fair"] > row["seen_mid"] and row["first_fair"] < row["first_mid"] and not replay([row])
 
 
 def test_the_last_look_is_the_one_before_the_trade(tmp_path):
@@ -226,4 +235,5 @@ def test_the_last_look_is_the_one_before_the_trade(tmp_path):
     early, late = run(market, tmp_path).trades
     true = market.true[FIRST.yes]
     assert early["mid"] == pytest.approx(true - 0.03) and early["seen_mid"] == pytest.approx(true - 0.01)
+    assert early["first_mid"] == late["first_mid"] == pytest.approx(true - 0.01)
     assert late["seen_mid"] == pytest.approx(true - 0.03) and late["seen_fair"] == pytest.approx(true, abs=0.005)
