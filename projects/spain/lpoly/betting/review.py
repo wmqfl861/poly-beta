@@ -387,6 +387,12 @@ def pin_bucket(gap: float | None, flag_pts: float = 0.10) -> str:
     return f"模型高 0–{mid * 100:.0f} 点" if gap < mid else f"模型高 {mid * 100:.0f}–{flag_pts * 100:.0f} 点"
 
 
+def paid_share(df: pd.DataFrame, status: str = "status") -> pd.Series:
+    """每股付多少：1 / 0，取消的比赛 0.5（bets.pays）。没有这一列的旧注单按 won / lost 算。"""
+    by_status = (df[status] == "won").astype(float)
+    return pd.to_numeric(df["pays"]).fillna(by_status) if "pays" in df else by_status
+
+
 def bet_stats(df: pd.DataFrame, by: str | None = None) -> pd.DataFrame:
     """已结算注单（won/lost）的汇总。每股赢了拿 1 USDC，所以平均含费成本就是盈亏平衡命中率。"""
     if df.empty:
@@ -395,7 +401,7 @@ def bet_stats(df: pd.DataFrame, by: str | None = None) -> pd.DataFrame:
     rows = []
     for name, g in groups:
         n, st, pnl = len(g), float(g["stake"].sum()), float(g["pnl"].sum())
-        hit = float((g["status"] == "won").mean())
+        hit = float(paid_share(g).mean())
         be = float(g["eff_price"].mean())
         se = float(np.sqrt(max(be * (1 - be), 1e-9) / n))
         rows.append({

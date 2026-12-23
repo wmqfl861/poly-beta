@@ -93,6 +93,8 @@ MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("bets", "bt_universe", "INTEGER"),
     ("disagreements", "invalid_reason", "TEXT"), ("disagreements", "event_id", "TEXT"),
     ("disagreements", "settle_mismatch", "INTEGER"),
+    # 2026-12-23 每股付多少（1 / 0，取消的比赛按 Polymarket 的结算是 0.5）；以前的注单为空，按 won / lost 算
+    ("bets", "pays", "REAL"),
 )
 
 # P1-9：这些列一律存 UTC ISO 字符串（带 T 和 +00:00）。手写 SQL 比较时间请用 now_iso()，不要用 datetime('now')

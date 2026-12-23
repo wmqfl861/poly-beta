@@ -319,9 +319,14 @@ def settle(conn, cfg: dict, history: pd.DataFrame | None, now: datetime | None =
         upd["maker_filled"] = maker_fill(conn, r.token_id, r.entry_at, r.kickoff_ts, r.maker_price)
         home, away = teams.get(r.match_key, (None, None))
         score = _score_of(res, r.league, _paris_day(r.kickoff_ts), home, away)
-        if score is None and r.settled_at is None and str(r.token_id) in paid:
-            flat = paid[str(r.token_id)] / float(r.eff_price) - 1.0
-            upd.update(won=int(flat > 0), pnl_flat=flat, pnl=flat * float(r.stake), settled_at=now.isoformat())
+        # 列里日期和空值混在一起时，pandas 3 读出来的空值是 NaN 而不是 None，所以用 isna
+        settled = not pd.isna(r.settled_at)
+        if settled and pd.isna(r.hg):
+            pass        # 已经按 Polymarket 的结算付过：之后才出现的比分不改它，只补收盘价
+        elif score is None and not settled and str(r.token_id) in paid:
+            share = paid[str(r.token_id)]          # 每份付多少：取消的比赛 0.5，won 也照记 0.5
+            flat = share / float(r.eff_price) - 1.0
+            upd.update(won=share, pnl_flat=flat, pnl=flat * float(r.stake), settled_at=now.isoformat())
             stats["settled"] += 1
             stats["by_polymarket"] = stats.get("by_polymarket", 0) + 1
         elif score is None:
@@ -331,7 +336,7 @@ def settle(conn, cfg: dict, history: pd.DataFrame | None, now: datetime | None =
             won = bool(win_mask(11, r.kind, **sel)[min(score[0], 10), min(score[1], 10)])
             flat = (1.0 / float(r.eff_price) - 1.0) if won else -1.0
             upd.update(hg=score[0], ag=score[1], won=int(won), pnl_flat=flat, pnl=flat * float(r.stake),
-                       settled_at=r.settled_at or now.isoformat())
+                       settled_at=r.settled_at if settled else now.isoformat())
             stats["settled"] += 1
         sets = ", ".join(f"{k}=?" for k in upd)
         conn.execute(f"UPDATE ledger SET {sets} WHERE policy=? AND match_key=? AND token_id=?",
@@ -424,7 +429,7 @@ def group_stats(d: pd.DataFrame, w: np.ndarray, n_boot: int = 2000) -> dict:
         s, ws = d[st], w[st]
         won = s["won"].to_numpy(float)
         staked = float((ws * s["stake"].fillna(0)).sum())
-        out.update(wins=int(won.sum()), hit_rate=round(float((ws * won).sum() / ws.sum()), 3),
+        out.update(wins=int((won == 1).sum()), hit_rate=round(float((ws * won).sum() / ws.sum()), 3),
                    p_model=round(float((ws * s["p_model"]).sum() / ws.sum()), 3),
                    avg_price=round(float((ws * s["eff_price"]).sum() / ws.sum()), 3),
                    pnl_usdc=round(float((ws * s["pnl"].fillna(0)).sum()), 2),
@@ -457,7 +462,7 @@ def maker_stats(d: pd.DataFrame, w: np.ndarray, n_boot: int = 2000) -> dict:
     if fs.any():
         f = m[fs]
         won = f["won"].to_numpy(float)
-        flat = np.where(won == 1, 1.0 / f["maker_price"].to_numpy(float) - 1.0, -1.0)
+        flat = won / f["maker_price"].to_numpy(float) - 1.0      # won = 每份付多少（1 / 0，取消的 0.5）
         v = _wci(flat, wm[fs], f["match_key"], n_boot)
         out.update(filled_settled=int(fs.sum()), filled_roi_flat=round(v[0], 4), filled_roi_ci=[round(v[1], 4),
                    round(v[2], 4)], filled_hit_minus_price_pp=round(100 * float(

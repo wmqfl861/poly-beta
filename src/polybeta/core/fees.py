@@ -7,6 +7,7 @@ more and one bought at 10 cents 0.45.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -40,6 +41,11 @@ class Fee:
         if market.get("feesEnabled") is False:
             return FREE
         schedule = market.get("feeSchedule")
+        if isinstance(schedule, str):  # some answers and older snapshots carry it as text
+            try:
+                schedule = json.loads(schedule)
+            except ValueError:
+                schedule = None
         schedule = schedule if isinstance(schedule, Mapping) else {}
         rate, exponent = _number(schedule.get("rate")), _number(schedule.get("exponent"))
         if rate is None or rate < 0:

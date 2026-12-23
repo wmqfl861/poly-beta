@@ -1872,21 +1872,19 @@ class Pipeline:
         if notes == (b.get("notes") or ""):
             notes = b.get("notes")                         # 没变就原样写回（不把 '' 改成 NULL）
         self.store.execute("UPDATE bets SET status=?, settled_at=?, hg=?, ag=?, pnl=?, close_price=?, clv=?, "
-                           "shares=?, stake=?, notes=?, fill_rule=? WHERE id=?",
+                           "shares=?, stake=?, notes=?, fill_rule=?, pays=? WHERE id=?",
                            ("won" if won else "lost", now.isoformat(), hg, ag, pnl, close, clv, shares, stake,
-                            notes, rule, b["id"]))
+                            notes, rule, pays, b["id"]))
         return "done"
 
     def _pm_payout(self, token_id: str) -> float | None:
-        """Polymarket 自己的结算：这个代币每股付多少（1 / 0，取消的比赛 0.5）；还没结算返回 None。"""
-        try:
-            for m in self.http.get_json(f"{self.gamma.base}/markets",
-                                        params={"clob_token_ids": token_id, "closed": "true"}, ttl=600) or []:
-                paid = market_payouts(m).get(str(token_id))
-                if paid is not None:
-                    return paid
-        except Exception as e:  # noqa: BLE001
-            log.info("Polymarket 结算查询失败（%s）：%s", token_id[:12], e)
+        """Polymarket 自己的结算：这个代币每股付多少（1 / 0，取消的比赛 0.5）；还没结算返回 None。
+        查不到就抛错：settle 会写明“结算出错（下次再试）”，不说成“还没结算”。"""
+        for m in self.http.get_json(f"{self.gamma.base}/markets",
+                                    params={"clob_token_ids": token_id, "closed": "true"}, ttl=600) or []:
+            paid = market_payouts(m).get(str(token_id))
+            if paid is not None:
+                return paid
         return None
 
     def _settle_disagreement(self, d: dict, now: datetime) -> bool:
@@ -2185,14 +2183,14 @@ class Pipeline:
                          "收益率": f"{pl / st:+.1%}" if st else "—",
                          "命中率": f"{won[filled].mean():.0%}" if n else "—", "说明": note})
         cur_f = df["status"].isin(["won", "lost"])
-        row("现在的记录", cur_f, df["stake"], df["pnl"].fillna(0), df["status"] == "won",
+        row("现在的记录", cur_f, df["stake"], df["pnl"].fillna(0), rv.paid_share(df),
             "挂单：中间价曾触及挂单价算全部成交（旧规则）；s1214 起有成交记录时按成交记录")
         if "status_v2" in df and df["status_v2"].notna().any():
             v2 = df[df["status_v2"].notna()]
             f2 = v2["status_v2"].isin(["won", "lost"])
             st2 = v2["fill_shares_v2"].fillna(0) * v2["price"]
             st2 = st2.where(v2["maker"] == 1, v2["stake"])
-            row("按成交记录", f2, st2, v2["pnl_v2"].fillna(0), v2["status_v2"] == "won",
+            row("按成交记录", f2, st2, v2["pnl_v2"].fillna(0), rv.paid_share(v2, "status_v2"),
                 f"开球前有人以不高于挂单价卖出才算成交，允许部分成交；旧挂单按排在队首算（偏乐观）。已补算 {len(v2)}/{len(df)} 笔")
         ok = df["hg"].notna() & df["ag"].notna()
         d3 = df[ok].copy()
@@ -2258,7 +2256,7 @@ class Pipeline:
                 rows.append({"组": name, "笔数": 0, "说明": note})
                 return
             price, y = np.asarray(price, float), np.asarray(y, float)
-            pnl = np.where(y == 1, 1 / price - 1, -1.0)
+            pnl = y / price - 1.0                   # y = 每股付多少（1 / 0，取消的比赛 0.5）
             se = np.sqrt(max((price * (1 - price)).mean(), 1e-9) / n)
             rows.append({"组": name, "笔数": n, "含费买入价": f"{price.mean():.3f}", "命中率": f"{y.mean():.1%}",
                          "命中-价格": f"{(y - price).mean() * 100:+.1f}±{196 * se:.1f}点",
@@ -2281,7 +2279,7 @@ class Pipeline:
         Bt = pd.DataFrame(self.store.query(bq, sp + ((since,) if since else ())))
         if not Bt.empty:
             price = Bt["eff_price"].astype(float)
-            summarize("C. 实际记录的注单（按成交记录口径）", price, (Bt["status_v2"] == "won").astype(int),
+            summarize("C. 实际记录的注单（按成交记录口径）", price, rv.paid_share(Bt, "status_v2"),
                       "每笔按 1 单位算，和资金无关")
         else:
             rows.append({"组": "C. 实际记录的注单", "笔数": 0})
@@ -2295,11 +2293,11 @@ class Pipeline:
         df = pd.DataFrame(self.store.query(q + sq, ((mode,) if mode else ()) + sp))
         if df.empty:
             return []
-        st = df["status_v2"].fillna(df["status"])
-        d = df[st.isin(["won", "lost"])]
+        df = df.assign(_st=df["status_v2"].fillna(df["status"]))
+        d = df[df["_st"].isin(["won", "lost"])]
         if d.empty:
             return []
-        y = (st[d.index] == "won").astype(float)
+        y = rv.paid_share(d, "_st")
         p = d["eff_price"].astype(float)
         n = len(d)
         diff = float((y - p).mean())

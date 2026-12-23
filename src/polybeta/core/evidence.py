@@ -4,9 +4,11 @@ Results alone need thousands of bets before luck averages out: at even prices th
 of 400 bets still swings by five points either way. Two measures need far fewer:
 
 * **What the price did next.** When a model knows something the market does not yet, the
-  price moves toward it by the start of play. The slope of (closing price - price then) on
-  (model - price then) is the share of the disagreement the market came round to: 0 when
-  the model only adds noise, 1 when it was right all along.
+  price moves toward it by the start of play. The slope of (closing price - price a little
+  later) on (model - price then) is the share of the disagreement the market came round to:
+  0 when the model only adds noise, 1 when it was right all along. The two prices have to
+  be two readings. With one, whatever was off in it (a wide book, a stale order) stands on
+  both sides, and a model that knows nothing seems to have called its going away.
 * **Closing value.** Closing price less what was paid, fee included.
 
 Bets on one match win and lose together, so every error here is taken over matches.
@@ -15,13 +17,14 @@ Bets on one match win and lose together, so every error here is taken over match
 from __future__ import annotations
 
 import math
-from collections.abc import Hashable, Sequence
+from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
 
 import numpy as np
 
-#: Looked at when this many matches are in, not whenever somebody opens the report: a test
-#: read every day passes by luck far more often than its 2.5% says.
+#: Judged on the first 100, 200, 400 and 800 matches and on nothing in between, however
+#: often somebody opens the report: a test read on every new match passes by luck far more
+#: often than its 2.5% says.
 CHECKPOINTS = (100, 200, 400, 800)
 #: Bound for each of the four looks, so that the four together keep to 2.5%.
 Z = 2.5
@@ -74,15 +77,18 @@ def mean(values: Sequence[float], groups: Sequence[Hashable]) -> Estimate:
 def movement(
     model: Sequence[float],
     then: Sequence[float],
+    later: Sequence[float],
     close: Sequence[float],
     groups: Sequence[Hashable],
 ) -> Estimate:
-    """The share of (model - price then) that the price made up by the close.
+    """The share of (model - price then) that the price made up from ``later`` to the close.
 
+    ``later`` is the next reading of the same price (see the top of this file). What the
+    market came round to between the two is not counted, so this errs on the low side.
     Through the origin: a constant would soak up a market-wide drift, but which side of a
     market is called yes is a convention, so there is no drift to have."""
     x = np.asarray(model, float) - np.asarray(then, float)
-    y = np.asarray(close, float) - np.asarray(then, float)
+    y = np.asarray(close, float) - np.asarray(later, float)
     keep = np.isfinite(x) & np.isfinite(y)
     x, y = x[keep], y[keep]
     if not len(x) or not (x @ x):
@@ -95,13 +101,35 @@ def movement(
     return Estimate(slope, error, count, len(x))
 
 
-def verdict(estimate: Estimate, *, floor: float = 0.0) -> str:
-    """In words, at the last checkpoint the number of matches has passed."""
-    passed = [c for c in CHECKPOINTS if estimate.groups >= c]
-    if not passed or not math.isfinite(estimate.error):
-        return f"样本不够（{estimate.groups}/{CHECKPOINTS[0]} 场）"
-    if estimate.value - Z * estimate.error > floor:
-        return "有优势"
-    if estimate.value + Z * estimate.error < floor:
-        return "证明没用"
-    return "看不出优势"
+def verdict(
+    estimate: Callable[[np.ndarray], Estimate],
+    groups: Sequence[Hashable],
+    when: Sequence[float],
+    *,
+    floor: float = 0.0,
+) -> str:
+    """In words, and the same words until the next checkpoint.
+
+    ``estimate`` is given a mask of the rows to use, ``when`` says when each row became
+    known. Matches count in the order in which they came in; the first look that crosses
+    a bound settles the matter, and after the last one there is nothing left to wait for."""
+    first: dict[Hashable, float] = {}
+    for group, moment in zip(groups, when, strict=True):
+        first[group] = min(moment, first.get(group, math.inf))
+    order = sorted(first, key=lambda g: (first[g], str(g)))
+    if len(order) < CHECKPOINTS[0]:
+        return f"样本不够（{len(order)}/{CHECKPOINTS[0]} 场）"
+    seen = 0
+    for look in CHECKPOINTS:
+        if len(order) < look:
+            break
+        seen = look
+        among = set(order[:look])
+        found = estimate(np.array([g in among for g in groups], dtype=bool))
+        if not math.isfinite(found.error):
+            continue
+        if found.value - Z * found.error > floor:
+            return f"有优势（第 {look} 场时）"
+        if found.value + Z * found.error < floor:
+            return f"证明没用（第 {look} 场时）"
+    return f"看不出优势（看到第 {seen} 场）"

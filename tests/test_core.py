@@ -30,6 +30,8 @@ def test_fee_per_share():
         ({"feeSchedule": {"rate": "x"}}, SPORTS),
         ({"feeSchedule": {"rate": 500}}, SPORTS),
         ({"feeSchedule": {"rate": 0}}, Fee(0.0)),
+        ({"feeSchedule": '{"rate": 0.03, "exponent": 2}'}, Fee(0.03, 2.0)),
+        ({"feeSchedule": "not json"}, SPORTS),
     ],
 )
 def test_fee_of_a_market(market, fee):
@@ -177,14 +179,18 @@ def test_events_reads_both_kinds_to_the_last_page():
     assert all(call[2]["series_id"] == 9 for call in c.session.calls)
 
 
-def test_events_accepts_one_kind_being_refused_but_not_both():
-    def half(method, url, sent):
-        return Answer({}, 400) if sent["version"] == "v1" else {"events": [{"id": 1}]}
+def test_events_accepts_a_refusal_but_not_an_outage():
+    def half(status):
+        return lambda m, u, sent: Answer({}, status) if sent["version"] == "v2" else {"events": [{"id": 1}]}
 
-    assert len(client(half).events()) == 1
+    assert len(client(half(400)).events()) == 1
+    with pytest.raises(Unavailable):  # half the matches would seem to be gone
+        client(half(503)).events()
+    with pytest.raises(Unavailable):
+        client(lambda *a: Answer({}, 400)).events()
     with pytest.raises(Unavailable):
         client(lambda *a: Answer({}, 503)).events()
-    with pytest.raises(Unavailable):  # breaks off half way, in both
+    with pytest.raises(Unavailable):  # breaks off half way
         client(
             lambda m, u, s: Answer({}, 500) if "after_cursor" in s else {"events": [{"id": 1}], "next_cursor": "x"}
         ).events()
@@ -208,10 +214,32 @@ def test_payouts_only_for_the_tokens_asked():
     assert c.payouts(["a", "zzz"]) == {"a": 1.0}
 
 
-def test_prices_are_cut_to_the_window():
-    # The endpoint adds a point "now" after the window.
-    rows = [{"timestamp": 30, "price": 0.4}, {"timestamp": 10, "price": "0.3"}, {"timestamp": 99, "price": 0.9}]
-    assert client(lambda *a: {"data": rows}).prices("t", 5, 50) == [(10, 0.3), (30, 0.4)]
+def _price(moment, price, seconds=60):
+    return {"timestamp": moment, "price": price, "resolution_seconds": seconds}
+
+
+def test_prices_leave_out_what_the_service_adds_at_the_end():
+    # Asked after the match: the price of now, dated just before the end of the stretch.
+    rows = [_price(40, 0.4), _price(10, "0.3"), _price(49, 0.41, 0), _price(50, 1.0, 0), _price(99, 0.9)]
+    c = client(lambda *a: {"data": rows})
+    assert c.prices("t", 5, 50) == [(10, 0.3), (40, 0.4)]
+    sent = c.session.calls[0][2]
+    assert (sent["token_id"], sent["start"], sent["end"], sent["bucket_seconds"]) == ("t", 5, 51, 60)
+
+
+def test_prices_reads_every_page_and_long_stretches_in_parts():
+    def route(method, url, sent):
+        if "cursor" in sent:
+            return {"data": [_price(20, 0.5)], "pagination": {"has_more": False}}
+        return {"data": [_price(10, 0.4)], "pagination": {"has_more": True, "next_cursor": "x"}}
+
+    assert client(route).prices("t", 5, 50) == [(10, 0.4), (20, 0.5)]
+    long = client(lambda *a: {"data": []})
+    long.prices("t", 0, 40 * 86400)
+    asked = [(call[2]["start"], call[2]["end"]) for call in long.session.calls]
+    assert asked == [(0, 1296000), (1296000, 2592000), (2592000, 3456001)]
+    with pytest.raises(Unavailable):
+        client(lambda *a: {"data": [], "pagination": {"has_more": True}}).prices("t", 5, 50)
 
 
 def test_trades_go_back_to_the_moment_asked_or_fail():
@@ -253,25 +281,56 @@ def test_movement_finds_the_share_the_market_came_round_to():
     then, gap = rng.uniform(0.3, 0.7, n), rng.normal(0, 0.03, n)
     noise = rng.normal(0, 0.02, n)
     for share in (0.0, 0.4):
-        found = evidence.movement(then + gap, then, then + share * gap + noise, np.arange(n) // 5)
+        close = then + share * gap + noise
+        found = evidence.movement(then + gap, then, then, close, np.arange(n) // 5)
         assert abs(found.value - share) < 3 * found.error and found.error < 0.02
-    some = evidence.movement([0.6, np.nan], [0.5, 0.5], [0.55, 0.5], ["a", "b"])
+    some = evidence.movement([0.6, np.nan], [0.5, 0.5], [0.5, 0.5], [0.55, 0.5], ["a", "b"])
     assert some.value == pytest.approx(0.5) and some.n == 1
 
 
-def test_verdict_waits_for_a_checkpoint():
-    make = lambda value, error, groups: evidence.Estimate(value, error, groups, groups)  # noqa: E731
-    assert evidence.verdict(make(0.05, 0.001, 60)).startswith("样本不够")
-    assert evidence.verdict(make(0.05, 0.01, 100)) == "有优势"
-    assert evidence.verdict(make(0.02, 0.01, 100)) == "看不出优势"
-    assert evidence.verdict(make(-0.05, 0.01, 250)) == "证明没用"
+def test_movement_is_not_fooled_by_what_was_off_in_the_first_reading():
+    rng = np.random.default_rng(4)
+    n = 6000
+    truth, groups = rng.uniform(0.3, 0.7, n), np.arange(n) // 6
+    first, second, close = (truth + rng.normal(0, 0.01, n) for _ in range(3))
+    model = truth + rng.normal(0, 0.02, n)  # knows nothing the market does not
+    assert evidence.movement(model, first, first, close, groups).value > 0.15  # the one reading: fooled
+    found = evidence.movement(model, first, second, close, groups)
+    assert abs(found.value) < 3 * found.error and found.error < 0.02
 
 
-def test_four_looks_together_keep_the_error_rate():
+def _look(values, groups, when):
+    values, groups = np.asarray(values, float), np.asarray(groups)
+    return evidence.verdict(lambda keep: evidence.mean(values[keep], groups[keep]), groups, when)
+
+
+def test_verdict_waits_for_a_checkpoint_and_then_stands():
+    rng = np.random.default_rng(5)
+    good = rng.normal(0.5, 1, 150)
+    n = np.arange(150)
+    assert _look(good[:99], n[:99], n[:99]).startswith("样本不够（99/100")
+    assert _look(good[:100], n[:100], n[:100]) == "有优势（第 100 场时）"
+    assert _look(-good[:100], n[:100], n[:100]) == "证明没用（第 100 场时）"
+    # What comes in later changes nothing before the next checkpoint, whatever the row order.
+    worse = np.concatenate([good[:100], np.full(50, -9.0)])
+    mixed = rng.permutation(150)
+    assert _look(worse[mixed], n[mixed], n[mixed]) == "有优势（第 100 场时）"
+    level = np.tile([1.0, -1.0], 75)
+    assert _look(level, n, n) == "看不出优势（看到第 100 场）"
+    assert _look(np.concatenate([level, good + 1]), np.arange(300), np.arange(300)) == "有优势（第 200 场时）"
+
+
+def test_verdict_counts_matches_not_bets():
+    assert _look(np.ones(500), np.arange(500) // 10, np.arange(500)).startswith("样本不够（50/100")
+
+
+def test_opening_the_report_after_every_match_keeps_the_error_rate():
     rng = np.random.default_rng(3)
-    wins = 0
-    runs = 4000
-    for _ in range(runs):
-        path = np.cumsum(rng.normal(0, 1, evidence.CHECKPOINTS[-1]))
-        wins += any(path[c - 1] / np.sqrt(c) > evidence.Z for c in evidence.CHECKPOINTS)
-    assert wins / runs < 0.025
+    wins = runs = 0
+    for _ in range(400):
+        values = rng.normal(0, 1, 800)
+        n = np.arange(800)
+        said = {_look(values[:k], n[:k], n[:k]) for k in range(100, 801, 50)}
+        wins += any(s.startswith("有优势") for s in said)
+        runs += 1
+    assert wins / runs < 0.045  # 2.5% and the luck of 400 runs
