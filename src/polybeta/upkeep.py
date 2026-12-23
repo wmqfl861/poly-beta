@@ -41,7 +41,8 @@ RECENT, GONE = timedelta(days=14), timedelta(days=30)
 HOLE_NEWS = timedelta(hours=25)
 #: Commands that only show something. People run them by hand, on several days in a row too.
 LOOKING = frozenset(
-    "report study review perf status shadow-eval paper-eval backtest demo keys".split()
+    "report study review perf status shadow-eval paper-eval evaluate predict backtest pm-backtest"
+    " doctor demo keys".split()
 )
 
 
@@ -81,10 +82,15 @@ class Run:
     code: int
 
 
+def _lines(path: Path) -> list[str]:
+    """Of a log that may have been cut off in the middle of a character."""
+    return path.read_text(encoding="utf-8", errors="replace").splitlines()
+
+
 def runs(folder: Path | None = None) -> list[Run]:
     lines = []
     for path in sorted((folder or LOGS).glob("*.jsonl")):
-        lines += path.read_text(encoding="utf-8").splitlines()
+        lines += _lines(path)
     out = []
     for line in lines:
         try:
@@ -105,11 +111,14 @@ def usual_gap(times: Sequence[datetime]) -> timedelta | None:
     one: a command that comes every five minutes in the evening is away all day. Not the
     longest either: that may have been the last time it broke down."""
     recent = [t for t in times if t > times[-1] - RECENT] if times else []
-    times = recent if len(recent) >= ENOUGH else times[-ENOUGH:]  # a weekly one has few
+    times = recent if len(recent) >= 3 * ENOUGH else times[-3 * ENOUGH :]  # a weekly one has few
     if len(times) < ENOUGH or times[-1] - times[0] < SPAN:
         return None
     gaps = sorted((b - a for a, b in zip(times, times[1:], strict=False)), reverse=True)
-    return gaps[min(2, len(gaps) // 4)]
+    long = [g for g in gaps if g > AT_LEAST]  # the rest are repeats of one visit
+    if len(long) < 2:
+        return gaps[1]
+    return long[1 if len(long) >= 4 else 0]
 
 
 def _hours(gap: timedelta) -> str:
@@ -161,7 +170,8 @@ def health(*, out: TextIO, now: datetime | None = None, folder: Path | None = No
     for (project, command), history in sorted(groups.items()):
         # What was tried by hand and failed is worth a word for two days, and nothing for ever.
         said, away = trouble(history, now), now - history[-1].began
-        if away > (SPAN if usual_gap([r.began for r in history]) is None else GONE):
+        by_hand = command in LOOKING or usual_gap([r.began for r in history]) is None
+        if away > (SPAN if by_hand else GONE):
             said = ""
         bad += bool(said)
         last = history[-1]
@@ -314,7 +324,10 @@ def _fit(folder: Path, projects: Sequence[Project], command: str, now: datetime,
     else:
         return True
     for project in projects:
-        note_run(project.key, [command], now, 1)
+        # Only where the step has something to do, and so says later that it went well.
+        records = _records(folder, project)
+        if records if command == "restore" else any(here.exists() for here, _, _ in records):
+            note_run(project.key, [command], now, 1)
     return False
 
 
@@ -323,8 +336,7 @@ def _add_lines(source: Path, target: Path) -> None:
     of them are never one too old and one too new."""
     if not source.exists():
         return
-    there = target.read_text(encoding="utf-8").splitlines() if target.exists() else []
-    lines = dict.fromkeys([*there, *source.read_text(encoding="utf-8").splitlines()])
+    lines = dict.fromkeys([*(_lines(target) if target.exists() else ()), *_lines(source)])
     target.parent.mkdir(parents=True, exist_ok=True)
     fresh = target.with_name(target.name + ".new")
     fresh.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
@@ -360,9 +372,11 @@ def _bring(kept: Path, target: Path, tables: Sequence[str]) -> None:
     fresh = target.with_name(target.name + ".new")
     fresh.unlink(missing_ok=True)
     _copy(kept, fresh, tables)
+    # The mark last: cut short before it, this ledger is refused as a backup, not trusted.
+    target.with_name(target.name + MARK).unlink(missing_ok=True)
+    os.replace(fresh, target)
     if marks := _marks(kept):
         _set_marks(target, marks[:1])
-    os.replace(fresh, target)
 
 
 def restore(

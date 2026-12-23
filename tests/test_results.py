@@ -248,6 +248,12 @@ def test_a_ledger_of_another_make_does_not_take_the_others_down(tmp_path):
     paths = {"england": path, "germany": good}
     assert results.results([find("england"), find("germany")], out=out, paths=paths) == 1
     assert "账本读不了" in out.getvalue() and "ruleset 3" in out.getvalue()
+    torn = tmp_path / "i.csv"
+    torn.write_text('规则,状态\n"' + "x" * 200_000, encoding="utf-8")
+    out = io.StringIO()
+    paths = {"italy": torn, "germany": good}
+    assert results.results([find("italy"), find("germany")], out=out, paths=paths) == 1
+    assert "账本读不了" in out.getvalue() and "ruleset 3" in out.getvalue()
 
 
 def test_reading_changes_nothing(tmp_path):

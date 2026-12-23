@@ -30,6 +30,7 @@ SECOND_LOOK, TOO_LATE = timedelta(hours=2.75), timedelta(hours=12)
 the market did would lie between the two and not be counted."""
 WIDEST = 0.12
 """A wider book has no middle price worth the name."""
+UNREADABLE = (sqlite3.Error, csv.Error, OSError, LookupError, ValueError, TypeError, ArithmeticError)
 USEFUL = 0.10
 """Share of the gap below which a model counts as knowing nothing (as in ``poly soccer``)."""
 
@@ -355,7 +356,7 @@ def results(projects: Iterable[Project], *, out: TextIO, paths: Mapping[str, Pat
             continue
         try:
             found, seen, unusable = read(project.key, path)
-        except (sqlite3.Error, OSError, LookupError, ValueError, TypeError, subprocess.CalledProcessError) as error:
+        except (*UNREADABLE, subprocess.CalledProcessError) as error:
             detail = error.stderr.decode(errors="replace").strip().splitlines()[-1:] if isinstance(
                 error, subprocess.CalledProcessError) and error.stderr else [str(error)]
             notes.append(f"{project.name}：账本读不了（{type(error).__name__}: {''.join(detail)}）")

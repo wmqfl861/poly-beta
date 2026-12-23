@@ -122,12 +122,26 @@ def test_a_weekly_command_that_stopped_is_said(tmp_path):
     assert "没跑" in health(path)[1]
 
 
+def test_retries_and_free_weekends_are_no_alarm(tmp_path):
+    path = tmp_path / "r"
+    weekly = [("fit", 24 * 7 * n + 24, 0) for n in range(5, 0, -1)]
+    log(path, *weekly, ("fit", 24.5, 0), ("fit", 24.2, 0), ("fit", 24.1, 0))
+    assert health(path)[0] == 0
+    days = [d for d in range(26, 1, -1) if (NOW - timedelta(days=d)).weekday() < 5]
+    assert (NOW - timedelta(days=4)).weekday() == 5  # today is a Wednesday
+    log(path, *(("news", 24 * d, 0) for d in days))
+    out = io.StringIO()
+    assert upkeep.health(out=out, now=NOW - timedelta(days=3), folder=path) == 0  # Sunday
+
+
 def test_nothing_is_said_for_ever(tmp_path):
     path = tmp_path / "r"
     log(path, *(("settle", 24 * n, int(n == 32)) for n in range(40, 31, -1)))
     assert health(path)[0] == 0
     log(path, *(("settle", 24 * n, int(n == 5)) for n in range(12, 4, -1)))
     assert health(path)[0] == 1
+    log(path, *(("report", 24 * n, int(n == 5)) for n in range(12, 4, -1)))
+    assert health(path)[0] == 0
 
 
 def test_looking_by_hand_is_no_schedule(tmp_path):
@@ -149,8 +163,8 @@ def test_a_try_by_hand_long_ago_is_no_alarm(tmp_path):
 def test_a_torn_line_is_passed_over(tmp_path):
     path = tmp_path / "r"
     log(path, ("scan", 1, 0))
-    with (path / "soccer.jsonl").open("a") as out:
-        out.write('{"project": "soc')
+    with (path / "soccer.jsonl").open("ab") as out:
+        out.write('{"project": "soccer", "command": "（无'.encode()[:-1])  # in the middle of a character
     assert len(upkeep.runs(path)) == 1 and health(tmp_path / "none")[0] == 0
 
 
@@ -294,11 +308,18 @@ def test_a_backup_that_fails_is_known_to_health(tmp_path, monkeypatch):
     assert upkeep.health(out=out) == 1 and "| soccer | backup | 1 |" in out.getvalue()
 
 
-def test_no_backup_inside_the_public_repository(monkeypatch):
+def test_no_backup_inside_the_public_repository(monkeypatch, tmp_path):
+    source = tmp_path / "s.sqlite"
+    database(source, 1)
+    monkeypatch.setitem(upkeep.RECORDS, "soccer", {str(source): ("bets",)})
+    monkeypatch.setitem(upkeep.RECORDS, "italy", {str(tmp_path / "none.csv"): ()})
     out, inside = io.StringIO(), upkeep.ROOT / "tests"
     assert upkeep.backup(inside, [find("soccer")], out=out) == 2 and "公开" in out.getvalue()
     assert upkeep.health(out=io.StringIO()) == 1  # the refusal is a failed step
     assert upkeep.restore(inside, [find("soccer")], out=out) == 1
+    # Only where the step has something to do: a failure nothing can follow would stay for ever.
+    assert upkeep.backup(inside, [find("nba"), find("italy")], out=out) == 2
+    assert {r.project for r in upkeep.runs()} == {"soccer"}
 
 
 def test_run_logs_are_added_up(tmp_path, monkeypatch):
@@ -315,8 +336,13 @@ def test_run_logs_are_added_up(tmp_path, monkeypatch):
     assert upkeep.restore(keep, [project], out=io.StringIO(), now=NOW + timedelta(minutes=1)) == 0
     assert upkeep.backup(keep, [project], out=io.StringIO(), now=NOW + timedelta(minutes=2)) == 0
     assert [r.command for r in upkeep.runs()] == ["scan", "backup", "restore", "restore", "backup"]
+    with (upkeep.LOGS / "soccer.jsonl").open("ab") as torn:
+        torn.write("（无".encode()[:-1])
+    for _ in range(2):
+        assert upkeep.backup(keep, [project], out=io.StringIO(), now=NOW + timedelta(minutes=3)) == 0
+    assert (upkeep.LOGS / "soccer.jsonl").read_bytes().count(b"backup") == 4
     kept = (keep / "soccer" / "runs.jsonl").read_text().splitlines()
-    assert sorted(kept) == sorted((upkeep.LOGS / "soccer.jsonl").read_text().splitlines())
+    assert set(kept) == set(upkeep._lines(upkeep.LOGS / "soccer.jsonl"))
 
 
 def test_restore_never_replaces_what_is_here(tmp_path, monkeypatch):
