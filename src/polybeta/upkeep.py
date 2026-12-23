@@ -4,7 +4,7 @@ what they recorded.
 A paper record is only worth something when its gaps are known. Every ``poly <项目> ...``
 leaves one line in ``logs/runs/<项目>.jsonl`` (which command, when, how long, how it ended; no
 arguments, since those may name private things). ``poly health`` reads them and says what
-failed last time or has not come by for much longer than it used to.
+failed last time and which scheduled command stayed away longer than it should.
 
 ``poly backup`` and ``poly restore`` are for machines that come and go: a scheduled run in a
 fresh container brings the record in, adds to it and puts it back. Both are in the log too.
@@ -28,22 +28,23 @@ from typing import TextIO
 from .registry import ROOT, Project, find
 
 LOGS = ROOT / "logs" / "runs"
-#: A command is late when it has been away this many times its usual gap ...
-LATE = 1.5
-#: ... and at least this long.
-AT_LEAST = timedelta(hours=2)
-#: Fewest runs, over how many days at least, that make a schedule: looking at a report four
-#: times in one afternoon is none.
+#: The longest each scheduled command may stay away, with room for one run gone wrong: the
+#: schedules in docs/moving.md. Written down, not guessed from the log: repeats by hand, free
+#: weekends and earlier outages all look like a schedule or hide one. A command that is not
+#: here is only spoken of when it failed.
+EVERY = {
+    ("soccer", "scan"): timedelta(hours=8),  # every 3 hours, at least 4 times a day
+    ("soccer", "settle"): timedelta(hours=30),
+    ("soccer", "backup"): timedelta(hours=30),
+    ("nba", "routine"): timedelta(hours=16),  # up to 12.5 hours apart, over the American morning
+}
+#: Fewest runs, over how many days at least, that make a schedule: four tries in one
+#: afternoon are none.
 ENOUGH, SPAN = 4, timedelta(days=2)
-#: How far back the usual gap is read from, and when a command counts as given up.
-RECENT, GONE = timedelta(days=14), timedelta(days=30)
+#: When a command that stopped coming counts as given up.
+GONE = timedelta(days=30)
 #: How long a hole that is over is still spoken of: until the next daily look has seen it.
 HOLE_NEWS = timedelta(hours=25)
-#: Commands that only show something. People run them by hand, on several days in a row too.
-LOOKING = frozenset(
-    "report study review perf status shadow-eval paper-eval evaluate predict backtest pm-backtest"
-    " doctor demo keys".split()
-)
 
 
 def command_word(argv: Sequence[str]) -> str:
@@ -67,8 +68,10 @@ def note_run(project: str, argv: Sequence[str], began: datetime, code: int) -> N
     }
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("a", encoding="utf-8") as log:
-            log.write(json.dumps(line, ensure_ascii=False) + "\n")
+        with path.open("ab+") as log:
+            # After a line cut short this one starts afresh, or both would be lost.
+            torn = log.seek(0, os.SEEK_END) and (log.seek(-1, os.SEEK_END), log.read(1))[1] != b"\n"
+            log.write(b"\n" * bool(torn) + json.dumps(line, ensure_ascii=False).encode() + b"\n")
     except OSError:
         pass
 
@@ -95,30 +98,20 @@ def runs(folder: Path | None = None) -> list[Run]:
     for line in lines:
         try:
             row = json.loads(line)
+            began = datetime.fromisoformat(row["began"])
+            if began.tzinfo is None:
+                raise ValueError("no time zone")
             out.append(
-                Run(
-                    str(row["project"]), str(row["command"]), datetime.fromisoformat(row["began"]),
-                    float(row["seconds"]), int(row["code"]),
-                )
-            )  # fmt: skip
-        except (ValueError, KeyError, TypeError):
+                Run(str(row["project"]), str(row["command"]), began, float(row["seconds"]), int(row["code"]))
+            )
+        except (ValueError, KeyError, TypeError, OverflowError, RecursionError):
             continue  # a line cut short by a machine that went away
     return sorted(out, key=lambda run: run.began)
 
 
-def usual_gap(times: Sequence[datetime]) -> timedelta | None:
-    """The gap a schedule is used to, or None when these runs are no schedule. Not the middle
-    one: a command that comes every five minutes in the evening is away all day. Not the
-    longest either: that may have been the last time it broke down."""
-    recent = [t for t in times if t > times[-1] - RECENT] if times else []
-    times = recent if len(recent) >= 3 * ENOUGH else times[-3 * ENOUGH :]  # a weekly one has few
-    if len(times) < ENOUGH or times[-1] - times[0] < SPAN:
-        return None
-    gaps = sorted((b - a for a, b in zip(times, times[1:], strict=False)), reverse=True)
-    long = [g for g in gaps if g > AT_LEAST]  # the rest are repeats of one visit
-    if len(long) < 2:
-        return gaps[1]
-    return long[1 if len(long) >= 4 else 0]
+def scheduled(times: Sequence[datetime]) -> bool:
+    """Whether these runs (oldest first) are a schedule, not a few tries by hand."""
+    return len(times) >= ENOUGH and times[-1] - times[0] >= SPAN
 
 
 def _hours(gap: timedelta) -> str:
@@ -136,22 +129,21 @@ def trouble(history: Sequence[Run], now: datetime) -> str:
         last_good = next((r.began for r in reversed(history) if r.code == 0), None)
         since = f"，上次成功是 {last_good:%m-%d %H:%M} UTC" if last_good else "，还没有成功过"
         return f"最近连续 {failed} 次没跑好（退出码 {history[-1].code}）{since}"
-    if history[-1].command in LOOKING:
-        return ""
+    most = EVERY.get((history[-1].project, history[-1].command))
     times = [run.began for run in history]
-    away = now - times[-1]
-    usual = usual_gap(times)
-    if usual is not None and away > max(usual * LATE, AT_LEAST):
-        return f"平常最多隔 {_hours(usual)}跑一次，现在已经 {_hours(away)}没跑"
+    if most is None or not scheduled(times):
+        return ""
+    if now - times[-1] > most:
+        return f"已经 {_hours(now - times[-1])}没跑，正常最多隔 {_hours(most)}"
     # A hole that is over is said too: a machine that checks after its own runs, or once a
     # day, would otherwise never hear of it.
     for place in range(len(times) - 1, 0, -1):
         if now - times[place] > HOLE_NEWS:
             break
-        hole, before = times[place] - times[place - 1], usual_gap(times[:place])
-        if before is not None and hole > max(before * LATE, AT_LEAST):
+        hole = times[place] - times[place - 1]
+        if hole > most and scheduled(times[:place]):
             when = f"{times[place - 1]:%m-%d %H:%M} 到 {times[place]:%m-%d %H:%M} UTC"
-            return f"断过 {_hours(hole)}（{when}），平常最多隔 {_hours(before)}"
+            return f"断过 {_hours(hole)}（{when}），正常最多隔 {_hours(most)}"
     return ""
 
 
@@ -170,7 +162,7 @@ def health(*, out: TextIO, now: datetime | None = None, folder: Path | None = No
     for (project, command), history in sorted(groups.items()):
         # What was tried by hand and failed is worth a word for two days, and nothing for ever.
         said, away = trouble(history, now), now - history[-1].began
-        by_hand = command in LOOKING or usual_gap([r.began for r in history]) is None
+        by_hand = (project, command) not in EVERY or not scheduled([r.began for r in history])
         if away > (SPAN if by_hand else GONE):
             said = ""
         bad += bool(said)
@@ -413,7 +405,7 @@ def restore(
                         file=out,
                     )
                     bad = 1
-            except (OSError, sqlite3.Error) as error:
+            except (OSError, sqlite3.Error, ValueError) as error:
                 print(f"{project.key}：{target.name} 没取回来：{error}", file=out)
                 bad = 1
         status |= bad | _finish("restore", folder, project, bad, now, out)

@@ -80,25 +80,28 @@ def test_a_failing_command_is_said_with_its_last_success(tmp_path):
 
 def test_a_command_that_stopped_coming_is_said(tmp_path):
     path = tmp_path / "r"
-    log(path, *(("scan", h, 0) for h in range(70, 6, -1)))
+    log(path, *(("scan", 3 * n, 0) for n in range(30, 2, -1)))
     code, text = health(path)
-    assert code == 1 and "平常最多隔 1.0 小时跑一次，现在已经 7.0 小时没跑" in text
-    log(path, *(("settle", h, 0) for h in (24 * 5, 24 * 4, 24 * 3, 24 * 2, 24)), project="spain")
-    assert "spain | settle | 5" in health(path)[1] and "1 项有问题" in health(path)[1]
-    log(path, *(("scan", h, 0) for h in range(70, 0, -1)))
-    assert health(path)[0] == 0  # a day away is usual for the daily one
+    assert code == 1 and "已经 9.0 小时没跑，正常最多隔 8.0 小时" in text and "1 项有问题" in text
+    log(path, *(("scan", 3 * n + 7, 0) for n in range(30, -1, -1)))
+    assert health(path)[0] == 0  # one run missed is no news yet
+    log(path, *(("settle", 24 * n, 0) for n in range(5, 0, -1)))
+    assert health(path)[0] == 0
+    log(path, *(("settle", 24 * n, 0) for n in range(6, 1, -1)))
+    assert "已经 48.0 小时没跑" in health(path)[1]
     log(path, *(("scan", 24 * 40 + h, 0) for h in range(70, 0, -1)))
     assert health(path)[0] == 0  # given up long ago
 
 
-def test_a_schedule_with_quiet_days_is_not_late(tmp_path):
-    """Every five minutes from seven in the evening to six in the morning."""
+def test_the_nba_pause_over_the_american_morning_is_no_alarm(tmp_path):
     path = tmp_path / "r"
-    runs = [("scan", 24 * day + 6 + m / 12, 0) for day in range(7) for m in range(11 * 12)]
-    log(path, *sorted(runs, key=lambda r: -r[1]))
-    assert health(path)[0] == 0  # it is noon
-    log(path, *sorted([(c, h + 24, e) for c, h, e in runs], key=lambda r: -r[1]))
-    assert "没跑" in health(path)[1]
+    hours = (18.33, 19.8, 21.8, 23.33, 1.8, 3.8, 5.8)  # UTC, the schedule in its README
+    now = [((NOW - timedelta(hours=12)).replace(hour=0) - timedelta(days=d) + timedelta(hours=h)) for d in range(9) for h in hours]
+    ago = sorted(((NOW - t).total_seconds() / 3600 for t in now), reverse=True)
+    log(path, *(("routine", h, 0) for h in ago if h > 0), project="nba")
+    assert health(path)[0] == 0
+    log(path, *(("routine", h, 0) for h in ago if h > 24), project="nba")
+    assert "没跑，正常最多隔 16.0 小时" in health(path)[1]
 
 
 def test_a_hole_is_said_by_the_run_after_it(tmp_path):
@@ -114,24 +117,23 @@ def test_a_hole_is_said_by_the_run_after_it(tmp_path):
     assert health(path)[0] == 0
 
 
-def test_a_weekly_command_that_stopped_is_said(tmp_path):
+def test_earlier_outages_do_not_hide_the_next(tmp_path):
     path = tmp_path / "r"
-    log(path, *(("fit", 24 * 7 * n + 24, 0) for n in range(5, 0, -1)))
+    runs = [h for h in range(24 * 35, 0, -3) if not (240 < h < 290 or 120 < h < 170)]
+    log(path, *(("scan", h, 0) for h in runs))
     assert health(path)[0] == 0
-    log(path, *(("fit", 24 * 7 * n + 24 * 5, 0) for n in range(5, 0, -1)))
+    log(path, *(("scan", h + 9, 0) for h in runs))
     assert "没跑" in health(path)[1]
 
 
-def test_retries_and_free_weekends_are_no_alarm(tmp_path):
+@pytest.mark.parametrize("command", ["fit", "report", "study", "news"])
+def test_other_commands_are_only_spoken_of_when_they_failed(tmp_path, command):
+    """Weekly with retries, free weekends, a look a day: nothing here says what is usual."""
     path = tmp_path / "r"
-    weekly = [("fit", 24 * 7 * n + 24, 0) for n in range(5, 0, -1)]
-    log(path, *weekly, ("fit", 24.5, 0), ("fit", 24.2, 0), ("fit", 24.1, 0))
+    log(path, *((command, h, 0) for h in (504, 336, 168.4, 168.2, 168, 60, 59.9)))
     assert health(path)[0] == 0
-    days = [d for d in range(26, 1, -1) if (NOW - timedelta(days=d)).weekday() < 5]
-    assert (NOW - timedelta(days=4)).weekday() == 5  # today is a Wednesday
-    log(path, *(("news", 24 * d, 0) for d in days))
-    out = io.StringIO()
-    assert upkeep.health(out=out, now=NOW - timedelta(days=3), folder=path) == 0  # Sunday
+    log(path, *((command, h, int(h == 20)) for h in (504, 336, 168, 20)))
+    assert "最近连续 1 次没跑好" in health(path)[1]
 
 
 def test_nothing_is_said_for_ever(tmp_path):
@@ -144,11 +146,9 @@ def test_nothing_is_said_for_ever(tmp_path):
     assert health(path)[0] == 0
 
 
-def test_looking_by_hand_is_no_schedule(tmp_path):
+def test_a_few_tries_by_hand_are_no_schedule(tmp_path):
     path = tmp_path / "r"
     log(path, *(("scan", 72 + n / 10, 0) for n in range(6, 0, -1)))
-    assert health(path)[0] == 0
-    log(path, *(("report", 72 + 24 * n, 0) for n in range(5, 0, -1)))  # a look a day, then none
     assert health(path)[0] == 0
 
 
@@ -160,12 +160,20 @@ def test_a_try_by_hand_long_ago_is_no_alarm(tmp_path):
     assert health(path)[0] == 1
 
 
-def test_a_torn_line_is_passed_over(tmp_path):
+def test_a_torn_line_is_passed_over(tmp_path, monkeypatch):
     path = tmp_path / "r"
     log(path, ("scan", 1, 0))
-    with (path / "soccer.jsonl").open("ab") as out:
+    file = path / "soccer.jsonl"
+    with file.open("ab") as out:
         out.write('{"project": "soccer", "command": "（无'.encode()[:-1])  # in the middle of a character
     assert len(upkeep.runs(path)) == 1 and health(tmp_path / "none")[0] == 0
+    monkeypatch.setattr(upkeep, "LOGS", path)
+    upkeep.note_run("soccer", ["scan"], NOW, 1)  # is not glued to it
+    assert [r.code for r in upkeep.runs()] == [0, 1] and health(path)[0] == 1
+    good = json.loads(file.read_text(errors="replace").splitlines()[0])
+    odd = [json.dumps(good | {"began": "2026-12-23T10:00:00"}), json.dumps(good | {"code": 1e999}), "[" * 100_000]
+    file.write_text("\n".join([*odd, json.dumps(good)]) + "\n")
+    assert len(upkeep.runs()) == 1
 
 
 # ------------------------------------------------------------------------- backup
@@ -362,6 +370,8 @@ def test_restore_never_replaces_what_is_here(tmp_path, monkeypatch):
     (tmp_path / "s.sqlite-wal").unlink()
     (tmp_path / "s.sqlite.new").write_bytes(b"half a copy from last time" * 99)
     assert upkeep.restore(keep, [project], out=out) == 0 and count(source) == 5
+    (keep / "soccer" / "s.sqlite.mark").write_bytes(b"\xff\xfe\x80")
+    assert upkeep.restore(keep, [project], out=out) == 1 and "没取回来" in out.getvalue()
 
 
 def test_the_commands_are_there(tmp_path):

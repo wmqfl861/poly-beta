@@ -102,5 +102,5 @@ NBA 和足球新程序可以放在同一个定时任务里，一个接一个跑�
 ## 平时看什么
 
 - `poly results`：所有项目用同一把尺子算的成绩。
-- `poly health`：哪条命令上次没跑好、哪条很久没跑、这一天里断过多久。有问题时退出码是 1，可以接提醒。至少跑过 4 次、跨两天，才看得出平常的间隔。
+- `poly health`：哪条命令上次没跑好、哪条很久没跑、这一天里断过多久。有问题时退出码是 1，可以接提醒。漏跑只看四条：`soccer scan` 超过 8 小时、`soccer settle` 和 `soccer backup` 超过 30 小时、`nba routine` 超过 16 小时没跑就提醒，至少跑过 4 次、跨两天才开始算。旧的五个足球搬过来的话，把它们的间隔加进 `src/polybeta/upkeep.py` 的 `EVERY`。
 - `poly soccer report`、`poly nba review`：单个项目的细账。
