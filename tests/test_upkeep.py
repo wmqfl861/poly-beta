@@ -305,6 +305,25 @@ def test_a_container_that_comes_and_goes(tmp_path, monkeypatch):
     assert commands.count("scan") == commands.count("backup") == commands.count("restore") == 3
 
 
+def test_a_missed_nba_run_is_known_on_machines_that_come_and_go(tmp_path, monkeypatch):
+    """Its ledger has a backup of its own; its run log comes along here."""
+    nba, keep = find("nba"), tmp_path / "kept"
+    keep.mkdir()
+    codes = []
+    for box, hours in enumerate((0, 6, 12, 24, 36, 48, 60, 90, 100)):
+        monkeypatch.setattr(upkeep, "LOGS", tmp_path / f"box{box}")
+        now = NOW + timedelta(hours=hours)
+        assert upkeep.restore(keep, [nba], out=io.StringIO(), now=now) == 0
+        upkeep.note_run("nba", ["routine"], now, 0)
+        assert upkeep.backup(keep, [nba], out=io.StringIO(), now=now) == 0
+        codes.append(upkeep.health(out=io.StringIO(), now=now))
+    assert codes == [0] * 7 + [1, 1] and len(upkeep.runs()) == 9
+    (keep / "nba" / "runs.jsonl").unlink()
+    (keep / "nba" / "runs.jsonl").mkdir()
+    out = io.StringIO()
+    assert upkeep.backup(keep, [nba], out=out, now=NOW) == 1 and "运行记录没备份" in out.getvalue()
+
+
 def test_a_backup_that_fails_is_known_to_health(tmp_path, monkeypatch):
     project, source = find("soccer"), tmp_path / "s.sqlite"
     monkeypatch.setitem(upkeep.RECORDS, "soccer", {str(source): ("bets",)})

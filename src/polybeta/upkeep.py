@@ -28,12 +28,11 @@ from typing import TextIO
 from .registry import ROOT, Project, find
 
 LOGS = ROOT / "logs" / "runs"
-#: The longest each scheduled command may stay away, with room for one run gone wrong: the
-#: schedules in docs/moving.md. Written down, not guessed from the log: repeats by hand, free
+#: The longest each scheduled command may stay away, by the schedules in docs/moving.md. Written down, not guessed from the log: repeats by hand, free
 #: weekends and earlier outages all look like a schedule or hide one. A command that is not
 #: here is only spoken of when it failed.
 EVERY = {
-    ("soccer", "scan"): timedelta(hours=8),  # every 3 hours, at least 4 times a day
+    ("soccer", "scan"): timedelta(hours=8),  # every 3 hours, or every 6 at the least
     ("soccer", "settle"): timedelta(hours=30),
     ("soccer", "backup"): timedelta(hours=30),
     ("nba", "routine"): timedelta(hours=16),  # up to 12.5 hours apart, over the American morning
@@ -194,7 +193,7 @@ RECORDS: dict[str, dict[str, tuple[str, ...]]] = {
 }
 RUNS = "runs.jsonl"
 """What the run log is called beside a project's copies."""
-NBA = "nba：用它自己的备份（poly nba routine 报告目录 备份目录），会认出过期的副本"
+NBA = "nba：账本用它自己的备份（poly nba routine 报告目录 备份目录），会认出过期的副本；这里只带运行记录"
 OLDER, MARK = ".prev", ".mark"
 
 
@@ -292,6 +291,7 @@ def backup(folder: Path, projects: Iterable[Project], *, out: TextIO, now: datet
     for project in projects:
         if project.key == "nba":
             print(NBA, file=out)
+            status |= _carry_log("backup", folder, project, out)
             continue
         records = [r for r in _records(folder, project) if r[0].exists()]
         bad = 0
@@ -336,10 +336,15 @@ def _add_lines(source: Path, target: Path) -> None:
 
 
 def _finish(command: str, folder: Path, project: Project, bad: int, now: datetime, out: TextIO) -> int:
-    """The step's own line in the run log, for ``poly health``, and the log itself brought in
-    or put away."""
-    log, kept = LOGS / f"{project.key}.jsonl", folder / project.key / RUNS
+    """The step's own line in the run log, for ``poly health``, and the log itself."""
     note_run(project.key, [command], now, bad)
+    return _carry_log(command, folder, project, out)
+
+
+def _carry_log(command: str, folder: Path, project: Project, out: TextIO) -> int:
+    """The run log brought in or put away. Without it a machine that comes and goes knows
+    only its own runs, and none that was missed."""
+    log, kept = LOGS / f"{project.key}.jsonl", folder / project.key / RUNS
     try:
         _add_lines(*((log, kept) if command == "backup" else (kept, log)))
     except OSError as error:
@@ -384,6 +389,7 @@ def restore(
     for project in projects:
         if project.key == "nba":
             print(NBA, file=out)
+            status |= _carry_log("restore", folder, project, out)
             continue
         records = [r for r in _records(folder, project) if r[1].exists()]
         if not records:
