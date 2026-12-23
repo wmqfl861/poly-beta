@@ -8,7 +8,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from polybeta.core import Book, Unavailable
+from polybeta.core import Book, Refused, Unavailable
 from polysoccer import model
 from polysoccer.contracts import read
 
@@ -59,6 +59,8 @@ class Market:
         self.history: dict[str, list[tuple[int, float]]] = {}
         self.done: dict[str, list[dict]] = {}
         self.broken: set[str] = set()
+        self.refused: set[str] = set()
+        """Tokens and conditions the services have no answer for."""
         self.asked: list[tuple] = []
         items = list(LISTINGS.values())
         self.true = dict(zip([i.yes for i in items], model.prices([i.contract for i in items], TRUE), strict=True))
@@ -99,8 +101,13 @@ class Market:
     def prices(self, token: str, start: float, end: float) -> list[tuple[int, float]]:
         self.asked.append(("prices", token))
         self._check("prices")
+        if token in self.refused:
+            raise Refused("prices: HTTP 400")
         return [(t, p) for t, p in self.history.get(token, []) if start <= t <= end]
 
     def trades(self, condition: str, since: float) -> list[dict]:
+        self.asked.append(("trades", condition))
         self._check("trades")
+        if condition in self.refused:
+            raise Refused("trades: more than 40 pages")
         return [t for t in self.done.get(condition, []) if t["time"] >= since]

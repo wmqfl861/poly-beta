@@ -11,7 +11,7 @@ import statistics
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from polybeta.core import Client, Unavailable
+from polybeta.core import Client, Refused, Unavailable
 
 from .rules import MAX_SPREAD, STAKE, runs_out
 from .scan import LAST
@@ -25,8 +25,28 @@ CLOSE_GAP = timedelta(minutes=1)
 MOVED = 1.0
 """Hours: a quote taken when kickoff stood elsewhere says nothing about this close."""
 MIN_SHARES = 5.0
-GIVE_UP = 5
-"""Answers a source may fail to give before it is left alone until the next run."""
+UNANSWERED = timedelta(days=7)
+"""A question refused for this long is not asked again. A bid whose trades cannot be had is
+written off: whether it was bought will never be known, so it counts neither way."""
+BATCH = 200
+
+
+class Patience:
+    """When a source is left alone until the next run: after five outages in a row, or after
+    25 refusals in a row, each of which may be the fault of that one question."""
+
+    def __init__(self) -> None:
+        self.used = 0
+
+    def answered(self) -> None:
+        self.used = 0
+
+    def failed(self, error: Unavailable) -> None:
+        self.used += 1 if isinstance(error, Refused) else 5
+
+    @property
+    def over(self) -> bool:
+        return self.used >= 25
 
 
 @dataclass
@@ -34,6 +54,7 @@ class Settled:
     closes: int = 0
     fills: int = 0
     unfilled: int = 0
+    void: int = 0
     paid: int = 0
     bets: int = 0
     waiting: int = 0
@@ -62,7 +83,7 @@ def _closes(store: Store, client: Client, now: datetime, done: Settled, max_requ
         " WHERE c.close IS NULL AND c.close_from IS NULL AND m.kickoff < ? ORDER BY bet DESC, m.kickoff",
         (stamp(now),),
     )
-    asked = failed = 0
+    asked, patience = 0, Patience()
     # Every close is saved as it comes in: a scan must not have to wait for all of them.
     for row in rows:
         kickoff = moment(row["kickoff"])
@@ -74,32 +95,43 @@ def _closes(store: Store, client: Client, now: datetime, done: Settled, max_requ
             left = (kickoff - moment(q["at"])).total_seconds() / 3600  # to the kickoff it had in the end
             sound = q["bid"] is not None and q["ask"] is not None and 0 < q["ask"] - q["bid"] <= MAX_SPREAD + 1e-9
             if sound and 0 < left <= CLOSE_FROM_SCAN:
-                _close(store, row["yes"], (q["bid"] + q["ask"]) / 2, "scan", now)
-                done.closes += 1
+                done.closes += _close(store, row, (q["bid"] + q["ask"]) / 2, "scan", now)
                 continue
         # The history of a price that was only just made may still be on its way.
-        if failed >= GIVE_UP or asked >= max_requests or now < kickoff + timedelta(minutes=20):
+        if patience.over or asked >= max_requests or now < kickoff + timedelta(minutes=20):
             continue
         asked += 1
+        price, wait = None, timedelta(days=2)
         try:
             price = closing_price(client, row["yes"], kickoff)
+            patience.answered()
         except Unavailable as error:
-            failed += 1
-            if failed == 1:
-                done.problems.append(f"收盘价：{error}")
-            continue
+            patience.failed(error)
+            _say(done, "收盘价", error)
+            if not isinstance(error, Refused):
+                continue
+            wait = UNANSWERED
         if price is not None:
-            _close(store, row["yes"], price, "history", now)
-            done.closes += 1
-        elif now > kickoff + timedelta(days=2):
-            _close(store, row["yes"], None, "none", now)  # it never traded: do not ask again
+            done.closes += _close(store, row, price, "history", now)
+        elif now > kickoff + wait:
+            _close(store, row, None, "none", now)  # there is none: do not ask again
 
 
-def _close(store: Store, yes: str, price: float | None, source: str, now: datetime) -> None:
-    store.change(
-        "UPDATE contracts SET close=?, close_from=?, close_at=? WHERE yes=?", (price, source, stamp(now), yes)
+def _say(done: Settled, what: str, error: Unavailable) -> None:
+    """Once per source: the first trouble stands for the rest."""
+    if not any(said.startswith(what) for said in done.problems):
+        done.problems.append(f"{what}：{error}")
+
+
+def _close(store: Store, row: sqlite3.Row, price: float | None, source: str, now: datetime) -> int:
+    """Put down unless a scan has moved the kickoff in the meantime."""
+    changed = store.change(
+        "UPDATE contracts SET close=?, close_from=?, close_at=? WHERE yes=?"
+        " AND (SELECT kickoff FROM matches WHERE key=contracts.match)=?",
+        (price, source, stamp(now), row["yes"], row["kickoff"]),
     )
     store.save()
+    return changed
 
 
 def reached(bid: sqlite3.Row, no: str, trades: list[dict], end: datetime) -> float:
@@ -133,20 +165,27 @@ def _fills(store: Store, client: Client, now: datetime, done: Settled) -> None:
         " AND EXISTS(SELECT 1 FROM bets x WHERE x.yes=b.yes AND x.version=b.version AND x.filled IS NULL)",
         (stamp(now - timedelta(minutes=30)),),
     )
-    failed = 0
+    patience = Patience()
     for row in rows:
+        if patience.over:
+            break
         kickoff = moment(row["kickoff"])
         bets = store.rows(
             "SELECT * FROM bets WHERE yes=? AND version=? ORDER BY at, id", (row["yes"], row["version"])
         )
         try:
             trades = client.trades(row["condition"], moment(bets[0]["at"]).timestamp())
+            patience.answered()
         except Unavailable as error:
-            failed += 1
-            if failed == 1:
-                done.problems.append(f"成交记录：{error}")
-            if failed >= GIVE_UP:
-                break
+            patience.failed(error)
+            _say(done, "成交记录", error)
+            if isinstance(error, Refused) and now > kickoff + UNANSWERED:
+                done.void += store.change(
+                    "UPDATE bets SET filled=0, state='void', settled_at=? WHERE yes=? AND version=?"
+                    " AND state='open' AND style='make'",
+                    (stamp(now), row["yes"], row["version"]),
+                )
+                store.save()
             continue
         left = STAKE
         for bet in bets:
@@ -176,12 +215,17 @@ def _payouts(store: Store, client: Client, now: datetime, done: Settled) -> None
     )
     tokens = [row["yes"] for row in rows]
     done.waiting = len(tokens)
-    for start in range(0, len(tokens), 200):
-        try:
-            paid = client.payouts(tokens[start : start + 200])
-        except Unavailable as error:
-            done.problems.append(f"结算结果：{error}")
+    patience = Patience()
+    for start in range(0, len(tokens), BATCH):
+        if patience.over:
             break
+        try:
+            paid = client.payouts(tokens[start : start + BATCH])
+            patience.answered()
+        except Unavailable as error:
+            patience.failed(error)
+            _say(done, "结算结果", error)
+            continue
         for yes, amount in paid.items():
             store.change("UPDATE contracts SET paid=?, paid_at=? WHERE yes=?", (amount, stamp(now), yes))
         store.save()

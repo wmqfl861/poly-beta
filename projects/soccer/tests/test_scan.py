@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import timedelta
 
 import market as M
 import pytest
@@ -171,23 +172,52 @@ def test_bids_and_quotes_are_dated_by_when_the_books_were_in(store):
     assert store.rows("SELECT DISTINCT at FROM quotes")[0]["at"] == stamp(M.before(19.9))
 
 
+def test_a_match_that_began_while_the_books_were_read_is_left_alone(store):
+    scan(store, M.Market(), M.before(0.3), ["es2"], lambda: M.before(-0.05))
+    assert not store.rows("SELECT 1 FROM quotes") and not bets(store)
+
+
+@pytest.mark.parametrize("moved, parked", [(-0.5, 0), (0.5, 0), (3, 1)])
+def test_bids_are_placed_afresh_when_the_kickoff_moves(store, moved, parked):
+    """Their end time was reckoned from the old kickoff."""
+    market = with_bid(store)
+    store.change("UPDATE contracts SET close=0.4, close_from='scan', close_at='x', paid=1 WHERE yes=?", (BTTS.yes,))
+    kickoff = M.KICKOFF + timedelta(hours=moved)
+    market.listed = M.events()
+    for event in market.listed:
+        for item in event["markets"]:
+            item["gameStartTime"] = kickoff.strftime("%Y-%m-%d %H:%M:%S+00")
+    scan(store, market, M.before(19), ["es2"])
+    old, new = bets(store)
+    assert old["until"] == stamp(M.before(19)) and new["until"] is None
+    assert new["hours"] == pytest.approx(19 + moved)
+    rows = store.rows("SELECT slot, later FROM quotes WHERE yes=? ORDER BY slot", (BTTS.yes,))
+    assert sum(r["slot"] < 0 for r in rows) == parked
+    # A contract that has been paid keeps its close, whatever is said of the kickoff later.
+    assert store.rows("SELECT close FROM contracts WHERE yes=?", (BTTS.yes,))[0]["close"] == 0.4
+    if parked:
+        scan(store, market, M.before(14), ["es2"])
+        rows = store.rows("SELECT slot, later FROM quotes WHERE yes=? ORDER BY slot", (BTTS.yes,))
+        assert rows[0]["later"] is None and rows[1]["later"] is not None
+
+
 def test_the_next_look_is_kept_beside_the_first(store):
     market = M.Market()
     price = market.mid(BTTS.yes)
     first = "SELECT later, later_at FROM quotes WHERE slot=1 AND yes=?"
     scan(store, market, M.before(20), ["es2"])
     market.shift = {"btts": 0.01}
-    scan(store, market, M.before(19.95), ["es2"])  # three minutes on: as good as the same reading
+    scan(store, market, M.before(18), ["es2"])  # two hours on: a stale order may still stand
     assert store.rows(first, (BTTS.yes,))[0]["later"] is None
     market.half = {"btts": 0.08}
-    scan(store, market, M.before(19.5), ["es2"])  # too wide to say anything
+    scan(store, market, M.before(16.9), ["es2"])  # too wide to say anything
     assert store.rows(first, (BTTS.yes,))[0]["later"] is None
     market.half = {}
-    scan(store, market, M.before(19), ["es2"])
+    scan(store, market, M.before(16), ["es2"])
     market.shift = {"btts": 0.05}
-    scan(store, market, M.before(18), ["es2"])
+    scan(store, market, M.before(15), ["es2"])
     (row,) = store.rows(first, (BTTS.yes,))
-    assert row["later"] == pytest.approx(price + 0.01, abs=1e-3) and row["later_at"] == stamp(M.before(19))
+    assert row["later"] == pytest.approx(price + 0.01, abs=1e-3) and row["later_at"] == stamp(M.before(16))
 
 
 def test_a_new_kickoff_is_followed(store):

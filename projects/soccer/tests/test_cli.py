@@ -37,6 +37,24 @@ def test_trouble_shows_in_the_exit_code(tmp_path, capsys):
     assert code == 1 and "英超" in err
 
 
+def test_the_command_dates_a_scan_by_when_the_books_were_in(tmp_path, monkeypatch):
+    from polysoccer.store import Store, stamp
+
+    class Clock:
+        times = [M.before(20), M.before(19.9)]
+
+        @classmethod
+        def now(cls, _zone):
+            return cls.times.pop(0)
+
+    monkeypatch.setattr(cli, "datetime", Clock)
+    path = tmp_path / "s.sqlite"
+    assert cli.main(["--db", str(path), "--leagues", "es2", "scan"], M.Market()) == 0
+    kept = Store(path)
+    assert [r["at"] for r in kept.rows("SELECT at FROM scans")] == [stamp(M.before(19.9))]
+    kept.close()
+
+
 def test_reading_a_record_that_is_not_there(tmp_path, capsys):
     path = tmp_path / "typo.sqlite"
     code, _, err = run(capsys, "--db", str(path), "report", market=M.Market(), hours=1)
@@ -53,7 +71,7 @@ def test_leagues_are_checked(capsys):
 def test_study_measures_finished_matches(tmp_path, capsys, monkeypatch):
     """Both teams to score starts six cents off and comes half way back by kickoff."""
     market = M.Market(M.events(ended=True))
-    points = [int(M.before(h).timestamp()) for h in (24.5, 6.5, 2.5, 0.3)]
+    points = [int(M.before(h).timestamp()) for h in (24.5, 12.5, 6.5, 0.3)]
     for name, item in M.LISTINGS.items():
         true = market.true[item.yes]
         off = -0.06 if name.startswith(("btts", "team-total")) else 0.0
@@ -63,6 +81,7 @@ def test_study_measures_finished_matches(tmp_path, capsys, monkeypatch):
     rows = [r for r in result.rows if r["family"] == "btts"]
     assert all(r["fair"] - r["mid"] == pytest.approx(0.06, abs=0.01) for r in rows)
     assert all(r["close"] - r["mid"] == pytest.approx(0.03) for r in rows)
+    assert all(r["later"] == pytest.approx(r["mid"]) for r in rows)
     assert not any(r["family"] == "score" for r in result.rows)
     asked = len([a for a in market.asked if a[0] == "prices"])
     T.study(market, tmp_path, M.before(-24), leagues=["es2"])
@@ -77,5 +96,5 @@ def test_study_skips_old_prices_and_matches_out_of_range(tmp_path):
     long_ago = int(M.before(29).timestamp())
     market.history = {i.yes: [(long_ago, market.true[i.yes])] for i in M.LISTINGS.values()}
     result = T.study(market, tmp_path, M.before(-24), leagues=["es2"])
-    assert {r["hours"] for r in result.rows} == {24} and result.skipped["2 小时前主盘价格不全"] == 1
+    assert {r["hours"] for r in result.rows} == {24} and result.skipped["6 小时前主盘价格不全"] == 1
     assert T.study(market, tmp_path, M.before(-24 * 90), leagues=["es2"]).matches == 0

@@ -97,10 +97,9 @@ def test_a_close_that_comes_in_after_the_payout_reaches_the_bet(store):
 
 def test_history_that_is_down_does_not_keep_the_scans_closes_out(store):
     market = with_take(store)
-    late = {i.yes for i in list(M.LISTINGS.values())}
     scan(store, market, M.before(0.5), ["es2"])
-    # Twenty contracts without a late look come first, and none of them can be read.
-    early = sorted(late)[:20]
+    # Twenty contracts have no late look, so their closes would come from the history.
+    early = sorted(i.yes for i in M.LISTINGS.values())[:20]
     store.change(f"UPDATE quotes SET slot=4 WHERE slot=5 AND yes IN ({','.join('?' * 20)})", early)
     market.broken = {"prices"}
     done = settle(store, market, M.before(-3))
@@ -108,16 +107,80 @@ def test_history_that_is_down_does_not_keep_the_scans_closes_out(store):
         "SELECT q.yes, c.close FROM quotes q JOIN contracts c ON c.yes=q.yes WHERE q.slot=5 AND q.bid IS NOT NULL"
     )
     assert rows and all(r["close"] is not None for r in rows) and len(done.problems) == 1
-    assert len([a for a in market.asked if a[0] == "prices"]) == 5
+    assert len([a for a in market.asked if a[0] == "prices"]) == 5  # then it is left alone
 
 
-def test_a_scan_can_record_while_settle_is_reading(tmp_path):
+def test_contracts_without_an_answer_do_not_hold_up_the_rest(store):
+    """The same few come first every day: they must neither use up the run nor stay for ever."""
+    market = with_take(store)
+    tokens = [r["yes"] for r in store.rows("SELECT yes FROM contracts")]
+    market.history = {t: [(int(M.before(0.3).timestamp()), 0.4)] for t in tokens[10:]}
+    market.refused = set(tokens[:10])
+    settle(store, market, M.before(-3))
+    closes = "SELECT close_from, COUNT(*) n FROM contracts GROUP BY 1 ORDER BY 1"
+    assert [tuple(r) for r in store.rows(closes)] == [(None, 10), ("history", len(tokens) - 10)]
+    settle(store, market, M.before(-3 * 24))
+    assert store.rows(closes)[0]["n"] == 10  # may still come
+    settle(store, market, M.before(-8 * 24))
+    assert [tuple(r) for r in store.rows(closes)] == [("history", len(tokens) - 10), ("none", 10)]
+
+
+def many_bids(store, market: M.Market) -> list[str]:
+    """The bid of ``with_bid`` on every contract."""
+    (row,) = store.rows("SELECT * FROM bets")
+    fields = {k: row[k] for k in row.keys() if k not in ("id", "yes", "token")}
+    others = [i for i in M.LISTINGS.values() if not i.contract.anchors and i.yes != BTTS.yes]
+    known = {r["yes"] for r in store.rows("SELECT yes FROM contracts")}
+    for item in others:
+        if item.yes in known:
+            store.add("bets", yes=item.yes, token=item.yes, **fields)
+    return [r["condition"] for r in store.rows("SELECT condition FROM contracts")]
+
+
+def test_bids_without_an_answer_do_not_hold_up_the_rest(store):
+    market, _ = with_bid(store)
+    conditions = many_bids(store, market)
+    market.refused = set(conditions[:10])
+    states = "SELECT state, COUNT(*) n FROM bets GROUP BY 1 ORDER BY 1"
+    settle(store, market, M.before(-3))
+    assert [tuple(r) for r in store.rows(states)] == [("open", 10), ("unfilled", len(conditions) - 10)]
+    done = settle(store, market, M.before(-8 * 24))
+    assert done.void == 10 and [r["state"] for r in store.rows(states)] == ["unfilled", "void"]
+    assert "另有 10 张挂单" in R.report(store)
+
+
+def test_a_source_that_is_down_is_left_alone_after_five(store):
+    market, _ = with_bid(store)
+    many_bids(store, market)
+    market.broken = {"trades"}
+    done = settle(store, market, M.before(-3))
+    assert len([a for a in market.asked if a[0] == "trades"]) == 5 and len(done.problems) == 1
+
+
+def test_a_close_is_not_put_down_for_a_kickoff_that_has_just_moved(store):
+    market = with_take(store)
+    market.history = {i.yes: [(int(M.before(0.3).timestamp()), 0.4)] for i in M.LISTINGS.values()}
+    real = market.prices
+
+    def moved(*args):
+        store.change("UPDATE matches SET kickoff=?", (stamp(M.before(-26)),))
+        return real(*args)
+
+    market.prices = moved
+    assert settle(store, market, M.before(-3)).closes == 0
+    assert not store.rows("SELECT 1 FROM contracts WHERE close_from IS NOT NULL")
+
+
+def test_a_scan_can_record_while_settle_is_reading(tmp_path, monkeypatch):
+    from polysoccer import settle as module
     from polysoccer.store import Store
 
+    monkeypatch.setattr(module, "BATCH", 20)
     path = tmp_path / "s.sqlite"
     mine, other = Store(path), Store(path)
     other.db.execute("PRAGMA busy_timeout=0")
-    market = with_take(mine)
+    market, _ = with_bid(mine)
+    many_bids(mine, market)
     market.paid = {i.yes: 1.0 for i in M.LISTINGS.values()}
     market.history = {i.yes: [(int(M.before(0.3).timestamp()), 0.4)] for i in M.LISTINGS.values()}
     written = []
@@ -133,10 +196,9 @@ def test_a_scan_can_record_while_settle_is_reading(tmp_path):
 
     for name in ("prices", "payouts", "trades"):
         setattr(market, name, between(getattr(market, name)))
-    mine.change("UPDATE bets SET style='make', filled=NULL")
     mine.save()
     settle(mine, market, M.before(-3))
-    assert {"prices", "payouts", "trades"} == set(written)
+    assert all(written.count(name) > 1 for name in ("prices", "payouts", "trades"))
     mine.close(), other.close()
 
 
@@ -266,7 +328,7 @@ def test_report_says_how_far_the_price_came(store):
         scan(store, market, M.before(hours), ["es2"]),
     )
     scan_at(20, 0.06)
-    scan_at(19, 0.06)
+    scan_at(16, 0.06)
     scan_at(0.5, 0.03)
     settle(store, market, M.before(-3))
     rows = R.movement_rows(store)
@@ -277,12 +339,12 @@ def test_report_says_how_far_the_price_came(store):
 
 
 def test_what_goes_back_by_the_next_look_is_not_counted(store):
-    """The first look was three cents off and the price was right again an hour later."""
+    """The first look was three cents off and the price was right again soon after."""
     market = M.Market()
     market.shift = {"btts": -0.03}
     scan(store, market, M.before(20), ["es2"])
     market.shift = {}
-    for hours in (19, 0.5):
+    for hours in (16, 0.5):
         scan(store, market, M.before(hours), ["es2"])
     settle(store, market, M.before(-3))
     assert abs(R._came_round(R.movement_rows(store), "close").value) < 0.01
@@ -291,7 +353,7 @@ def test_what_goes_back_by_the_next_look_is_not_counted(store):
 def test_a_second_look_that_is_the_close_or_a_wide_first_one_counts_for_nothing(store):
     market = M.Market()
     market.half = {"btts": 0.07}
-    scan(store, market, M.before(2), ["es2"])
+    scan(store, market, M.before(4), ["es2"])
     scan(store, market, M.before(0.5), ["es2"])
     settle(store, market, M.before(-3))
     rows = R.movement_rows(store)
@@ -318,6 +380,22 @@ def test_one_verdict_on_all_markets_together(share, said):
             )  # fmt: skip
     assert R.movement_verdict(rows) == f"{said}（第 100 场时）"
     assert "结论" not in R.movement_table(rows)[0]
+
+
+def test_a_bets_verdict_counts_it_from_when_its_close_came_in():
+    """A hundred matches paid on the first day; half of their closes came in on the second."""
+    rows = []
+    for match in range(150):
+        day = f"2026-12-{10 + (match % 2 or match >= 100):02d}T00:00:00+00:00"
+        value = 0.05 if day[8:10] == "10" else -0.4
+        rows.append({"match": match, "style": "take", "state": "settled", "filled": 40, "cost": 0.5, "paid": 0.5,
+                     "close": 0.5 + value + 0.001 * (match % 3), "settled_at": "2026-12-10T00:00:00+00:00",
+                     "close_at": day})  # fmt: skip
+    early = [r for r in rows if r["close_at"][8:10] == "10"]
+    assert len(early) == 50 and "样本不够（50/100 场）" in R.bet_table(early)[2]
+    more = [dict(r, match=r["match"] + 1000) for r in early]
+    assert "有优势（第 100 场时）" in R.bet_table([*early, *more])[2]
+    assert "有优势（第 100 场时）" in R.bet_table([*rows, *more])[2]  # what came later changes nothing
 
 
 def test_a_bid_counts_for_what_was_bought():

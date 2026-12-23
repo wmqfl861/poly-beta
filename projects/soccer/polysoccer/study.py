@@ -25,9 +25,9 @@ from .model import fit
 from .scan import fetch
 from .settle import CLOSE_GAP, CLOSE_WINDOW
 
-HORIZONS = (24, 6, 2)
+HORIZONS = (24, 12, 6)
 """Hours before kickoff at which the match is priced."""
-LATER = 1.0
+LATER = 3.0
 """Hours after such a moment at which the thin price is read again (see ``evidence.movement``)."""
 STALE = 6.0
 """Hours: a price older than this at such a moment is no price."""

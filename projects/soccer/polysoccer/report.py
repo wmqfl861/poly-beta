@@ -145,12 +145,16 @@ def bet_table(rows: Sequence[dict]) -> list[str]:
             f"{len({r['match'] for r in done})} | {_estimate(closing_value(closed))} | {_estimate(back)} | "
             f"{said} |"
         )
+    void = sum(r["state"] == "void" for r in rows)
+    if void:
+        lines += ["", f"另有 {void} 张挂单一周都查不到成交记录，不知道成没成交，两边都不算。"]
     return lines
 
 
 MOVEMENT_NOTE = (
-    "起点是每个合约第一次看到的报价（买卖价差不超过 12 分）。追回多少从下一次读到的价格算起："
-    "第一次报价里碰巧偏掉的部分自己会回去，不能算成算得准。所以这个数偏保守。"
+    "起点是每个合约第一次看到的报价（买卖价差不超过 12 分）。追回多少从至少 3 小时后读到的价格算起："
+    "第一次报价里碰巧偏掉的部分自己会回去，不能算成算得准。偏了更久才回去的分不出来，仍会算进去，"
+    "所以这张表只说明值不值得往下看，能不能赚以模拟下注为准。"
 )
 
 

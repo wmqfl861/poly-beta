@@ -23,9 +23,10 @@ from .store import Store, moment, stamp
 #: it ends up being the closing price.
 SLOTS = (36.0, 24.0, 12.0, 6.0, 3.0, 1.0)
 LAST = len(SLOTS) - 1
-SECOND_LOOK = timedelta(minutes=10)
+SECOND_LOOK = timedelta(hours=3)
 """The next look at a price, at least this much later, is kept beside the first: what was off
-in one reading must not count as the price coming round (``polybeta.core.evidence``)."""
+in one reading must not count as the price coming round (``polybeta.core.evidence``). Hours
+and not minutes, because an order nobody means any more can stand for a while."""
 
 
 @lru_cache
@@ -141,12 +142,14 @@ def scan(
 
 
 def _follow_kickoff(store: Store, match: Match, now: datetime, seen: Seen) -> None:
-    """A match on record that is put off gets its new kickoff and closes again there. Its
-    earlier quotes are kept out of the way (a slot below zero), and its bids are withdrawn."""
+    """A match on record whose kickoff moves gets the new one, and its bids are withdrawn:
+    their end time went with the old one. If it is put off (or up) by more than an hour it
+    closes again there, and its earlier quotes are kept out of the way (a slot below zero)."""
     old = store.rows("SELECT kickoff FROM matches WHERE key=?", (match.key,))
     if not old or old[0]["kickoff"] == stamp(match.kickoff):
         return
     store.change("UPDATE matches SET kickoff=? WHERE key=?", (stamp(match.kickoff), match.key))
+    _withdraw(store, match.key, now, seen)
     if abs((match.kickoff - moment(old[0]["kickoff"])).total_seconds()) > 3600:
         store.change(
             "UPDATE contracts SET close=NULL, close_from=NULL, close_at=NULL WHERE match=? AND paid IS NULL",
@@ -156,7 +159,6 @@ def _follow_kickoff(store: Store, match: Match, now: datetime, seen: Seen) -> No
             "UPDATE quotes SET slot=-rowid WHERE slot>=0 AND yes IN (SELECT yes FROM contracts WHERE match=?)",
             (match.key,),
         )
-        _withdraw(store, match.key, now, seen)
 
 
 def record_contract(store: Store, match: Match, item: Listing) -> None:

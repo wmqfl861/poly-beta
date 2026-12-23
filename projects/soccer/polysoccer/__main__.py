@@ -77,7 +77,8 @@ def main(argv: Sequence[str] | None = None, client: Client | None = None, now: d
         if args.command == "settle":
             done = settle(store, client, now)
             print(
-                f"收盘价 {done.closes} 个，挂单成交 {done.fills} 笔、没成交 {done.unfilled} 笔，"
+                f"收盘价 {done.closes} 个，挂单成交 {done.fills} 笔、没成交 {done.unfilled} 笔"
+                f"{f'、查不到作废 {done.void} 笔' if done.void else ''}，"
                 f"有结果的合约 {done.paid} 个（还在等 {done.waiting} 个），结清注单 {done.bets} 笔"
             )
             return _problems(done.problems)
