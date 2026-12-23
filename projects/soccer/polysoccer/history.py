@@ -8,7 +8,8 @@ A price is the middle of the book, with a missing side taken for 0 or 1: an offe
 that nobody bids against reads 20 (checked against 950 books of 2026-12-23). A third of the
 thin books are like that, and nothing in the history says which. What gives them away is that
 they are far from the price the main markets ask for (``rules.FAR``): of all prices within
-four cents of it, 95 in 100 came from a book with both sides, at most twelve cents apart.
+four cents of it, 97 in 100 came from a book with both sides, at most twelve cents apart.
+Below 5 cents and above 95 that says nothing, since half an offer of 5 cents is close too.
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 
 from . import rules
-from .contracts import Contract
+from .contracts import RESULTS, Contract
 from .model import Fit, fit
 
 REACH = ((60, timedelta(days=6)), (300, timedelta(days=58)))
@@ -56,12 +57,19 @@ def closing(points: Points, kickoff: datetime) -> float | None:
     return before[-1][1] if before else None
 
 
+def borne_out(price: float | None, fair: float) -> bool:
+    """Whether a past price was the middle of a real book, going by the fitted one."""
+    low, high = rules.PRICES
+    return price is not None and low <= fair <= high and abs(price - fair) <= rules.FAR
+
+
 def fitted(main: Sequence[tuple[Contract, float | None]]) -> Fit | str:
-    """The match that past prices of its main markets describe, or why there is none. An over
-    market that the others contradict had only one side and is left out."""
+    """The match that past prices of its main markets describe, or why there is none. One of
+    the others that these contradict had only one side and is left out. Two of the three
+    results will do: they say what the third is, and the history has holes."""
     low, high = rules.ANCHOR_RANGE
     used = [(c, p) for c, p in main if p is not None and low <= p <= high]
-    if len({(c.kind, c.side) for c, _ in used if c.kind != "over"}) < 3:
+    if len({(c.kind, c.side) for c, _ in used if c.kind in RESULTS}) < 2:
         return "胜平负没有价格"
     while sum(c.kind == "over" for c, _ in used) >= rules.MIN_TOTALS:
         found = fit([c for c, _ in used], [p for _, p in used], [2 * HALF_SPREAD] * len(used))
@@ -69,7 +77,7 @@ def fitted(main: Sequence[tuple[Contract, float | None]]) -> Fit | str:
         if misses.max() <= rules.WORST_MISS:
             return found
         worst = int(misses.argmax())
-        if used[worst][0].kind != "over":
+        if used[worst][0].kind in RESULTS:
             return "主盘互相对不上"
         used.pop(worst)
     return "大小球价格不够"

@@ -10,7 +10,7 @@ from polybeta.core import evidence
 
 from . import VERSION
 from .contracts import LEAGUES
-from .rules import MAX_SPREAD, TRUST
+from .rules import MAX_SPREAD, PRICES, TRUST
 from .scan import LAST
 from .settle import CLOSE_FROM_SCAN, of_this_kickoff
 from .store import Store, moment
@@ -59,6 +59,8 @@ def movement_rows(store: Store, version: str = VERSION) -> list[dict]:
         if not of_this_kickoff(row["at"], row["hours"], kickoff):
             continue
         kept = {**dict(row), "mid": (row["bid"] + row["ask"]) / 2}
+        if not PRICES[0] <= row["fair"] <= PRICES[1]:
+            continue  # nothing is bet there, and a close cannot be told from half an offer
         # A second reading that is itself the close would say nothing about the way there.
         if row["later_at"] and (kickoff - moment(row["later_at"])).total_seconds() <= CLOSE_FROM_SCAN * 3600:
             kept["later"] = None
@@ -197,7 +199,7 @@ def report(store: Store, version: str = VERSION) -> str:
 
 STUDY_NOTE = (
     "历史价格是盘口的中间价，只有一边挂单时把缺的一边当成 0 或 1，所以离算出来的价超过 4 分的不用："
-    "两边都有挂单的盘口里没见过差这么远的。追回多少从 3 小时后的价格算起，碰巧偏掉的部分不算。"
+    "两边都有挂单的盘口里没见过差这么远的。5 分以下和 95 分以上分不清，也不用。追回多少从 3 小时后的价格算起，碰巧偏掉的部分不算。"
 )
 TRADES_NOTE = (
     "每笔成交都从不着急的那一边看：他挂的价比算出来的价便宜多少，到收盘值多少，最后赔多少（分/份）。"

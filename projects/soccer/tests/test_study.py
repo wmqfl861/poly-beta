@@ -8,7 +8,7 @@ from polysoccer import __main__ as cli
 from polysoccer import history
 from polysoccer import study as T
 
-BTTS, HOME = M.LISTINGS["btts"], M.LISTINGS["team-total-home-1pt5"]
+FIRST, HOME = M.LISTINGS["first-to-score-home"], M.LISTINGS["team-total-home-1pt5"]
 NOW = M.before(-24)
 
 
@@ -34,11 +34,11 @@ def rows(result: T.Study, item, hours: float) -> list[dict]:
 
 def test_measures_what_came_after(tmp_path):
     """Three cents off, and half way back in the last four hours."""
-    result = run(over(btts=[(42, -0.03), (4, -0.015)]), tmp_path)
+    result = run(over(first_to_score_home=[(42, -0.03), (4, -0.015)]), tmp_path)
     assert (result.listed, result.matches, result.empty, result.problems) == (1, 1, 0, [])
     assert {r["hours"] for r in result.rows} == set(T.HORIZONS)
     for hours in (24, 12):
-        (row,) = rows(result, BTTS, hours)
+        (row,) = rows(result, FIRST, hours)
         assert row["fair"] - row["mid"] == pytest.approx(0.03, abs=0.003)
         assert row["later"] == pytest.approx(row["mid"]) and row["close"] - row["mid"] == pytest.approx(0.015)
     assert not any(r["family"] == "score" for r in result.rows)
@@ -46,20 +46,35 @@ def test_measures_what_came_after(tmp_path):
 
 def test_half_an_offer_is_left_out_and_said_so(tmp_path):
     """No bid at all until ten hours before: the history reads half the offer."""
-    half = -M.Market().true[BTTS.yes] / 2
-    result = run(over(btts=[(42, half), (10, 0.0)]), tmp_path)
-    assert not rows(result, BTTS, 24) and not rows(result, BTTS, 12) and rows(result, BTTS, 6)
+    half = -M.Market().true[FIRST.yes] / 2
+    result = run(over(first_to_score_home=[(42, half), (10, 0.0)]), tmp_path)
+    assert not rows(result, FIRST, 24) and not rows(result, FIRST, 12) and rows(result, FIRST, 6)
     assert result.left_out["价格多半只有一边挂单，不能用（个）"] == 3
-    result = run(over(btts=[(42, 0.0), (1, half)]), tmp_path / "close")
-    assert rows(result, BTTS, 24)[0]["close"] is None
+    result = run(over(first_to_score_home=[(42, 0.0), (1, half)]), tmp_path / "close")
+    assert rows(result, FIRST, 24)[0]["close"] is None
+
+
+def test_a_second_look_at_half_an_offer_is_none(tmp_path):
+    """The bid goes for a while and comes back: that was no way the price took."""
+    half = -M.Market().true[FIRST.yes] / 2
+    result = run(over(first_to_score_home=[(42, -0.01), (22, half), (18, -0.01)]), tmp_path)
+    (row,) = rows(result, FIRST, 24)
+    assert row["later"] is None and row["close"] is not None
+
+
+def test_a_hole_in_the_history_of_one_result_does_not_matter(tmp_path):
+    market = over()
+    market.history[M.LISTINGS["draw"].yes] = []
+    (row,) = rows(run(market, tmp_path), FIRST, 24)
+    assert row["fair"] == pytest.approx(market.true[FIRST.yes], abs=0.01)
 
 
 def test_a_main_market_with_half_an_offer_does_not_spoil_the_match(tmp_path):
     market = over()
     (some,) = [i for n, i in M.LISTINGS.items() if i.contract.kind == "over" and i.contract.line == 3.5 and i.contract.anchors]
     market.history[some.yes] = [(t, p / 2) for t, p in market.history[some.yes]]
-    (row,) = rows(run(market, tmp_path), BTTS, 24)
-    assert row["fair"] == pytest.approx(market.true[BTTS.yes], abs=0.005)
+    (row,) = rows(run(market, tmp_path), FIRST, 24)
+    assert row["fair"] == pytest.approx(market.true[FIRST.yes], abs=0.005)
 
 
 def trade(hours: float, token: str, side: str, price: float, size: float = 10) -> dict:
@@ -67,18 +82,18 @@ def trade(hours: float, token: str, side: str, price: float, size: float = 10) -
 
 
 def test_trades_are_seen_from_the_side_that_was_not_in_a_hurry(tmp_path):
-    market = over(btts=[(42, 0.0), (2, 0.02)])
-    market.paid = {BTTS.yes: 1.0}
-    market.done[BTTS.condition] = [
-        trade(20, BTTS.yes, "BUY", 0.53),  # somebody bid 0.47 for no
-        trade(19, BTTS.yes, "SELL", 0.49),  # somebody bid 0.49 for yes
-        trade(18, BTTS.no, "BUY", 0.51),  # the same
-        trade(40, BTTS.yes, "BUY", 0.53),  # before a scan would have seen it
-        trade(1, BTTS.yes, "BUY", 0.53),  # bids have run out
-        trade(-1, BTTS.yes, "BUY", 0.53),
+    market = over(first_to_score_home=[(42, 0.0), (2, 0.02)])
+    market.paid = {FIRST.yes: 1.0}
+    market.done[FIRST.condition] = [
+        trade(20, FIRST.yes, "BUY", 0.53),  # somebody bid 0.47 for no
+        trade(19, FIRST.yes, "SELL", 0.49),  # somebody bid 0.49 for yes
+        trade(18, FIRST.no, "BUY", 0.51),  # the same
+        trade(40, FIRST.yes, "BUY", 0.53),  # before a scan would have seen it
+        trade(1, FIRST.yes, "BUY", 0.53),  # bids have run out
+        trade(-1, FIRST.yes, "BUY", 0.53),
     ]
     one, two, three = run(market, tmp_path).trades
-    true = market.true[BTTS.yes]
+    true = market.true[FIRST.yes]
     assert (one["side"], one["bid"]) == ("no", pytest.approx(0.47)) and (two["side"], two["bid"]) == ("yes", 0.49)
     assert one["fair"] == pytest.approx(1 - true, abs=0.005) and one["close"] == pytest.approx(1 - true - 0.02)
     assert two["fair"] == pytest.approx(true, abs=0.005) and two["close"] == pytest.approx(true + 0.02)
@@ -96,6 +111,7 @@ def test_what_was_read_is_kept(tmp_path):
     market.broken = {"prices", "trades"}
     assert run(market, tmp_path).matches == 1
     assert not [a for a in market.asked if a[0] in ("prices", "trades")]
+    assert [p.suffix for p in tmp_path.iterdir()] == [".json"]
 
 
 def test_what_could_not_be_read_is_said(tmp_path):
@@ -134,11 +150,11 @@ def test_the_finest_price_that_is_left():
 
 def test_prints_what_it_found(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(cli, "DATA", tmp_path)
-    market = over(btts=[(42, -0.03), (4, -0.015)])
-    market.done[BTTS.condition] = [trade(20, BTTS.yes, "BUY", 0.53)]
+    market = over(first_to_score_home=[(42, -0.03), (4, -0.015)])
+    market.done[FIRST.condition] = [trade(20, FIRST.yes, "BUY", 0.53)]
     assert cli.main(["--leagues", "es2", "study"], market, NOW) == 0
     out = capsys.readouterr().out
-    assert "24 小时" in out and "双方进球" in out
+    assert "24 小时" in out and "谁先进球" in out
 
 
 def test_trades_by_how_cheap_they_were():

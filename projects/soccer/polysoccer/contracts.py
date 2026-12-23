@@ -37,8 +37,10 @@ TITLE, SIDE, LINE = "标题和类型对不上", "主客对不上", "不是半球
 _NUMBER = r"([+-]?\d+(?:\.\d+)?)"
 
 
-MAIN = ("win", "draw", "over")
-"""The families of the main markets, which a match is fitted to."""
+RESULTS = ("win", "draw")
+MAIN = (*RESULTS, "over", "btts")
+"""The families of the main markets, which a match is fitted to. Both teams to score is traded
+as much as the totals, and where the fit without it disagreed the price did not come round."""
 
 
 @dataclass(frozen=True)

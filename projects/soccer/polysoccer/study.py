@@ -39,7 +39,7 @@ PAUSE = 0.055
 """Seconds between requests: the service allows 200 prices in ten seconds."""
 READERS = 12
 GIVE_UP = 5
-"""Matches that could not be read, after which something is wrong with more than a match."""
+"""Matches in a row that could not be read, after which something is wrong with more than a match."""
 
 
 @dataclass
@@ -90,7 +90,9 @@ class Shelf:
                 for token in missing:
                     kept["prices"][token] = self.client.prices(token, start.timestamp(), end, bucket=step)
             finally:
-                path.write_text(json.dumps(kept))
+                half = path.with_suffix(".tmp")
+                half.write_text(json.dumps(kept))
+                half.replace(path)  # a run that is killed must not leave half a file
         prices = {i.yes: [(int(t), float(p)) for t, p in kept["prices"][i.yes]] for i in items}
         return Past(prices, kept["trades"])
 
@@ -154,7 +156,9 @@ def study(
             failed += 1
             if failed >= GIVE_UP:
                 break
-        elif not any(found.prices.values()):
+            continue
+        failed = 0
+        if not any(found.prices.values()):
             out.empty += 1
         else:
             out.matches += 1
@@ -177,7 +181,7 @@ class _Match:
         self.close = {}
         for item in self.thin:
             price = history.closing(past.prices[item.yes], match.kickoff)
-            if price is not None and item.yes in end and abs(price - end[item.yes][0]) <= rules.FAR:
+            if item.yes in end and history.borne_out(price, end[item.yes][0]):
                 self.close[item.yes] = price
 
     def fairs(self, when: float) -> dict[str, tuple[float, float]]:
@@ -203,16 +207,21 @@ class _Match:
             fit = self.fits[when]
             left_out[f"开球前 {hours} 小时{fit if isinstance(fit, str) else '没有其他盘口'}（场）"] += 1
             return []
+        after = self.fairs(when + LATER * 3600)
         out = []
         for item in self.thin:
             price = at(self.past.prices[item.yes], when, stale)
             fair, error = fairs[item.yes]
             if price is None:
                 left_out["那时没有价格（个）"] += 1
-            elif abs(price - fair) > rules.FAR:
+            elif not rules.PRICES[0] <= fair <= rules.PRICES[1]:
+                continue
+            elif not history.borne_out(price, fair):
                 left_out["价格多半只有一边挂单，不能用（个）"] += 1
-            elif rules.PRICES[0] <= price <= rules.PRICES[1]:
+            else:
                 later = at(self.past.prices[item.yes], when + LATER * 3600, stale)
+                if item.yes not in after or not history.borne_out(later, after[item.yes][0]):
+                    later = None
                 out.append(
                     {**self._common(item), "hours": hours, "mid": price, "later": later, "fair": fair, "error": error}
                 )
@@ -236,7 +245,7 @@ class _Match:
             before = (trade["time"] - 1) // 300 * 300
             fair = self.fairs(before).get(item.yes)
             middle = at(self.past.prices[item.yes], before, STALE * 3600)
-            if fair is None or middle is None or abs(fair[0] - middle) > rules.FAR:
+            if fair is None or not history.borne_out(middle, fair[0]):
                 left_out["成交时价格不全或只有一边挂单（笔）"] += 1
                 continue
             row = self._common(item) | {"mid": middle, "fair": fair[0]}

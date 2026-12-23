@@ -6,16 +6,16 @@ match that is called off pays 50-50 and one that is put off stays open until it 
 
 from __future__ import annotations
 
+import math
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from itertools import zip_longest
 
 from polybeta.core import Client, Refused, Unavailable
 
 from . import history
 from .contracts import MAIN
-from .rules import FAR, MAX_SPREAD, STAKE, runs_out
+from .rules import MAX_SPREAD, STAKE, runs_out
 from .scan import LAST
 from .store import Store, contract_of, moment, stamp
 
@@ -29,6 +29,8 @@ UNANSWERED = timedelta(days=7)
 another one in the same run: when it refuses them all, the fault is in how they are asked.
 A bid whose trades cannot be had is written off: whether it was bought will never be known,
 so it counts neither way."""
+NO_PRICE = timedelta(days=2)
+"""An empty history this long after the match stays empty."""
 BATCH = 200
 
 
@@ -122,34 +124,45 @@ def _close_match(
     (``polysoccer.history``), so a close from there counts when the main markets, as they
     stood then, bear it out."""
     kickoff = moment(rows[0]["kickoff"])
-    late = now > kickoff + UNANSWERED
-    found: dict[str, float | None] = {}
-    for row in (*main, *rows):
-        try:
-            found[row["yes"]] = closing_price(client, row["yes"], kickoff, now)
-            patience.answered()
-        except Unavailable as error:
-            patience.failed(error)
-            _say(done, "收盘价", error)
-            if patience.over:
-                return
-            if isinstance(error, Refused) and late and row in rows:
-                hopeless.append(row)
-    if not late and any(row["yes"] not in found for row in main):
+    never, given_up = now > kickoff + NO_PRICE, now > kickoff + UNANSWERED
+
+    def ask(some: list[sqlite3.Row]) -> tuple[dict[str, float | None], list[sqlite3.Row], bool]:
+        """What was answered, what never will be, and whether anything is still to come."""
+        found, refused, waiting = {}, [], False
+        for row in some:
+            try:
+                found[row["yes"]] = closing_price(client, row["yes"], kickoff, now)
+                patience.answered()
+                waiting |= found[row["yes"]] is None and not never
+            except Unavailable as error:
+                patience.failed(error)
+                _say(done, "收盘价", error)
+                if isinstance(error, Refused) and given_up:
+                    refused.append(row)
+                else:
+                    waiting = True
+                if patience.over:
+                    break
+        return found, refused, waiting
+
+    bearing, _, waiting = ask(main)
+    if waiting or patience.over:
         return  # without them nothing can be told apart: the next run asks again
-    fitted = history.fitted([(contract_of(row), found.get(row["yes"])) for row in main])
-    priced = [row for row in rows if found.get(row["yes"]) is not None]
-    fair = [] if isinstance(fitted, str) or not priced else fitted.price([contract_of(r) for r in priced])[0]
-    for row, value in zip_longest(priced, fair):  # no fair price at all: none is borne out
+    found, refused, _ = ask(rows)
+    hopeless += refused
+    fitted = history.fitted([(contract_of(row), bearing.get(row["yes"])) for row in main])
+    fair = [math.nan] * len(rows) if isinstance(fitted, str) else fitted.price([contract_of(r) for r in rows])[0]
+    for row, value in zip(rows, fair, strict=True):
+        if row["yes"] not in found:
+            continue
         price = found[row["yes"]]
-        if value is not None and abs(price - value) <= FAR:
+        if price is None:
+            if never:
+                _close(store, row, None, "none", now)  # there never was one: do not ask again
+        elif history.borne_out(price, value):
             done.closes += _close(store, row, price, "history", now)
         else:
-            _close(store, row, None, "one side", now)
-            done.unsound += 1
-    for row in rows:
-        if row["yes"] in found and found[row["yes"]] is None and now > kickoff + timedelta(days=2):
-            _close(store, row, None, "none", now)  # there never was a price: do not ask again
+            done.unsound += _close(store, row, None, "unsure", now)
 
 
 def _say(done: Settled, what: str, error: Unavailable) -> None:
@@ -249,7 +262,8 @@ def _fills(store: Store, client: Client, now: datetime, done: Settled) -> None:
 def _payouts(store: Store, client: Client, now: datetime, done: Settled) -> None:
     rows = store.rows(
         "SELECT c.yes FROM contracts c JOIN matches m ON m.key=c.match"
-        " WHERE c.paid IS NULL AND m.kickoff < ? ORDER BY m.kickoff DESC",
+        " WHERE c.paid IS NULL AND m.kickoff < ? AND EXISTS(SELECT 1 FROM quotes q WHERE q.yes=c.yes)"
+        " ORDER BY m.kickoff DESC",
         (stamp(now - timedelta(hours=2)),),
     )
     tokens = [row["yes"] for row in rows]

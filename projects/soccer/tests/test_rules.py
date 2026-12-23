@@ -8,12 +8,12 @@ from polysoccer.rules import Quote, decide
 
 from polybeta.core import Book
 
-BTTS = M.LISTINGS["btts"]
+FIRST = M.LISTINGS["first-to-score-home"]
 
 
 def quote(mid: float, fair: float, half: float = 0.01, error: float = 0.01, size: float = 500.0) -> Quote:
-    yes = M.book(BTTS.yes, mid - half, mid + half, size)
-    return Quote(BTTS, yes, M.book(BTTS.no, 1 - mid - half, 1 - mid + half, size), fair, error)
+    yes = M.book(FIRST.yes, mid - half, mid + half, size)
+    return Quote(FIRST, yes, M.book(FIRST.no, 1 - mid - half, 1 - mid + half, size), fair, error)
 
 
 def match_and_books(market: M.Market):
@@ -24,7 +24,7 @@ def match_and_books(market: M.Market):
 # ----------------------------------------------------------------------- anchor
 def test_the_match_is_read_from_its_main_markets_only():
     market = M.Market()
-    market.shift = {"btts": 0.2, "team-total-home-1pt5": -0.2, "spread-home-1pt5": 0.2}
+    market.shift = {"first-to-score-home": 0.2, "team-total-home-1pt5": -0.2, "spread-home-1pt5": 0.2}
     fitted = rules.anchor(*match_and_books(market))
     assert fitted.scores.home == pytest.approx(M.TRUE.home, abs=0.03)
     assert fitted.scores.away == pytest.approx(M.TRUE.away, abs=0.03)
@@ -61,13 +61,13 @@ def test_bids_a_cent_below_what_a_share_is_worth():
     assert bet.value == pytest.approx(0.50 + rules.TRUST * 0.03)
     assert bet.shares * bet.price == pytest.approx(rules.STAKE)
     # One tick more would leave less than a cent, so it joins the 500 shares that are bid already.
-    joined = decide(quote(0.50, 0.53), 10)
+    joined = decide(quote(0.50, 0.51), 10)
     assert (joined.price, joined.queue) == (0.49, 500)
 
 
 def test_bids_for_no_when_yes_is_too_dear():
     bet = decide(quote(0.50, 0.47, half=0.03), 10)
-    assert (bet.side, bet.price) == ("no", 0.48) and bet.value == pytest.approx(0.506)
+    assert (bet.side, bet.price) == ("no", 0.48) and bet.value == pytest.approx(0.50 + rules.TRUST * 0.03)
 
 
 def test_a_gap_no_real_book_has_is_left_alone():
@@ -83,8 +83,8 @@ def test_no_bids_once_line_ups_are_near():
 def test_leaves_long_shots_and_wide_or_one_sided_books_alone():
     assert decide(quote(0.04, 0.05, half=0.01), 10) is None
     assert decide(quote(0.50, 0.53, half=0.07), 10) is None
-    one_sided = Book(BTTS.yes, (), ((0.40, 100.0),))
-    assert decide(Quote(BTTS, one_sided, one_sided.other_side(BTTS.no), 0.38, 0.01), 10) is None
+    one_sided = Book(FIRST.yes, (), ((0.40, 100.0),))
+    assert decide(Quote(FIRST, one_sided, one_sided.other_side(FIRST.no), 0.38, 0.01), 10) is None
 
 
 def test_never_crosses_the_offer():

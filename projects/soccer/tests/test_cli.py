@@ -14,13 +14,13 @@ def run(capsys, *argv, market, hours):
 
 def test_scan_settle_report(tmp_path, capsys):
     market = M.Market(half=0.005)
-    market.half = {"btts": 0.03}
-    market.shift = {"btts": -0.03}
+    market.half = {"first-to-score-home": 0.03}
+    market.shift = {"first-to-score-home": -0.03}
     db = ["--db", str(tmp_path / "new" / "soccer.sqlite"), "--leagues", "es2"]
     code, out, _ = run(capsys, *db, "scan", market=market, hours=20)
     assert code == 0 and "1 场在 36 小时内开球，1 场定了价" in out and "西乙 RCD Mallorca – Burgos CF" in out
-    sold = {"time": int(M.before(15).timestamp()), "token": M.LISTINGS["btts"].yes, "side": "SELL"}
-    market.done[M.LISTINGS["btts"].condition] = [{**sold, "price": 0.4, "size": 999}]
+    sold = {"time": int(M.before(15).timestamp()), "token": M.LISTINGS["first-to-score-home"].yes, "side": "SELL"}
+    market.done[M.LISTINGS["first-to-score-home"].condition] = [{**sold, "price": 0.4, "size": 999}]
     market.paid = {i.yes: 1.0 for i in M.LISTINGS.values()}
     code, out, _ = run(capsys, *db, "settle", market=market, hours=-3)
     assert code == 0 and "结清注单 1 笔" in out

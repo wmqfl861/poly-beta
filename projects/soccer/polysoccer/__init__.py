@@ -2,9 +2,9 @@
 
 The five older projects each built a model of their own from results, line-ups and news,
 and none of them showed that it knows something the price does not. This one starts from
-the price: the 1X2 and total goals markets are the ones people trade, so they say what
-the match looks like; one score distribution that fits them then says what the thinner
-markets of the same match (team totals, both teams to score, spreads, halves, exact
+the price: the 1X2, total goals and both teams to score markets are the ones people trade,
+so they say what the match looks like; one score distribution that fits them then says what
+the thinner markets of the same match (team totals, spreads, halves, first to score, exact
 scores) should cost. A bet is a disagreement between Polymarket's own markets.
 """
 

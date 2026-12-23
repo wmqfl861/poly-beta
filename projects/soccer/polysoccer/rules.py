@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 
 from polybeta.core import Book
 
-from .contracts import Listing, Match
+from .contracts import RESULTS, Listing, Match
 from .model import Fit, fit
 
 HOURS = (0.25, 36.0)
@@ -28,7 +28,7 @@ WORST_MISS = 0.03
 """Main markets that no single score distribution fits within three cents are being
 updated one after the other, or misread: nothing is priced from them."""
 
-TRUST = 0.25
+TRUST = 0.50
 """How far the price is expected to come round to the fitted one; the rest of the gap is the
 thin market's own knowledge. @TRUST@"""
 
@@ -94,10 +94,9 @@ def anchor(match: Match, books: dict[str, Book]) -> Fit | str:
             contracts.append(item.contract)
             mids.append(book.mid)
             spreads.append(book.spread)
-    results = {(c.kind, c.side) for c in contracts if c.kind != "over"}
-    if len(results) < 3:
+    if len({(c.kind, c.side) for c in contracts if c.kind in RESULTS}) < 3:
         return "胜平负报价不全"
-    if len(contracts) - len(results) < MIN_TOTALS:
+    if sum(c.kind == "over" for c in contracts) < MIN_TOTALS:
         return "大小球报价不够"
     fitted = fit(contracts, mids, spreads)
     if abs(fitted.misses).max() > WORST_MISS:
