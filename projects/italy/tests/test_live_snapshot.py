@@ -89,6 +89,22 @@ def test_market_only_scan_on_snapshot():
     assert mk["公允价"].between(*cfg.fair_band).all()
 
 
+def test_markets_without_a_fee_are_scanned_without_one():
+    """feesEnabled 为 false 的盘口不收手续费：吃单成本就是卖一价。"""
+    import copy
+
+    free = copy.deepcopy(SNAP["polymarket"]["serie_a"])
+    for ev in free:
+        for m in ev["markets"]:
+            m["feesEnabled"] = False
+    now = pd.Timestamp("2026-12-07 04:10")
+    paid, free = (scan(None, {"serie_a": evs}, None, SNAP["odds_api"], ScanConfig(), now=now)
+                  for evs in (SNAP["polymarket"]["serie_a"], free))
+    paid, free = (s[(s["动作"] != "挂单") & s["含费成本"].notna()] for s in (paid, free))
+    assert len(paid) > 50 and (paid["含费成本"] > paid["卖一"]).all()
+    assert len(free) > 50 and np.allclose(free["含费成本"].astype(float), free["卖一"].astype(float))
+
+
 def test_news_applied_to_market_only_when_fresher_than_odds():
     import copy
 

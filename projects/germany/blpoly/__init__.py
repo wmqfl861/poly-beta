@@ -14,3 +14,11 @@
 #         （以前欧战一踢完就从 The Odds API /events 里消失，这层修正只在 72 小时扫描里有）
 #       - F14：Polymarket 显示已经开球的比赛不再比价；主客方向判断不了的比赛、题目里的线和 line 字段对不上的盘口跳过
 RULESET = 3
+
+try:
+    import polybeta  # noqa: F401  （共用规则；装过 poly-beta 或从 poly 命令进来时已经能找到）
+except ModuleNotFoundError:     # 直接在本目录运行脚本、又没装 poly-beta：从仓库里找
+    import sys
+    from pathlib import Path
+
+    sys.path.append(str(Path(__file__).resolve().parents[3] / "src"))

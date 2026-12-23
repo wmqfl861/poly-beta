@@ -1,7 +1,7 @@
 {
  "source": "calcio_edge_serie-a-b_20261222.zip（2026-12-22 打包，RULE_GEN v2）",
  "files": {
-  "calcio_edge/__init__.py": "aa64c1a9e0fa6a3729ff8a51eeb6f37109aa96272657ab1e7dddf82df4a0fca1",
+  "calcio_edge/__init__.py": "24cc0a9819ed8c176bbd745ee516afcf464c36f1ed9daaa44c7f5da18c1979b0",
   "calcio_edge/backtest/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "calcio_edge/backtest/calibrate.py": "bba54cf46da2e7c00dc524b3d65979e9a02e4d5ddb2c6665d4946ee9eea0d831",
   "calcio_edge/backtest/combo.py": "ecd07e3f1f397fa73af14351044d438564590de657d39e235c9cb5f0af02453b",

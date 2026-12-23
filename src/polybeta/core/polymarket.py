@@ -25,6 +25,10 @@ class Unavailable(RuntimeError):
     """Polymarket could not be read, or not to the end."""
 
 
+class Refused(Unavailable):
+    """It answered, and does not take this question (HTTP 4xx)."""
+
+
 def _chunks(items: list[str], size: int) -> Iterable[list[str]]:
     for start in range(0, len(items), size):
         yield items[start : start + size]
@@ -66,6 +70,8 @@ class Client:
             if answer.status_code in RETRY:
                 problem = f"HTTP {answer.status_code}"
                 continue
+            if 400 <= answer.status_code < 500:
+                raise Refused(f"{url}: HTTP {answer.status_code}")
             if answer.status_code != 200:
                 raise Unavailable(f"{url}: HTTP {answer.status_code}")
             try:
@@ -83,10 +89,10 @@ class Client:
         """Every event the filters match (``series_id``, ``tag_id``, ``closed`` ...).
 
         Gamma keeps its old and its new markets apart and answers for one kind at a time,
-        so both are asked; a kind it refuses is fine as long as the other answers in full."""
+        so both are asked. A kind it refuses is fine as long as the other answers in full;
+        one that cannot be read is not, since its matches would seem to be gone."""
         found: dict[str, dict] = {}
-        problems = []
-        complete = 0
+        refused = []
         for version in ("v1", "v2"):
             params = {**filters, "limit": 100, "version": version}
             try:
@@ -95,15 +101,14 @@ class Client:
                     items, cursor = self._page(page)
                     found.update((str(event.get("id")), event) for event in items)
                     if not cursor or not items:
-                        complete += 1
                         break
                     params["after_cursor"] = cursor
                 else:
-                    problems.append(f"{version}: more than {max_pages} pages")
-            except Unavailable as error:
-                problems.append(f"{version}: {error}")
-        if not complete:
-            raise Unavailable("events: " + "; ".join(problems))
+                    raise Unavailable(f"events ({version}): more than {max_pages} pages")
+            except Refused as error:
+                refused.append(f"{version}: {error}")
+        if len(refused) == 2:
+            raise Unavailable("events: " + "; ".join(refused))
         return list(found.values())
 
     @staticmethod
@@ -141,21 +146,42 @@ class Client:
         return out
 
     # --------------------------------------------------------------- Data API
-    def prices(self, token: str, start: float, end: float) -> list[tuple[int, float]]:
-        """(time, price) of a token between two moments, oldest first."""
-        page = self._json(
-            f"{DATA}/v2/prices-history",
-            params={"token_id": str(token), "start": int(start), "end": int(end)},
-        )
-        rows = page.get("data") if isinstance(page, Mapping) else page
-        if not isinstance(rows, list):
-            raise Unavailable("prices-history: unknown shape")
-        out = []
-        for row in rows:
-            moment, price = row.get("timestamp", row.get("t")), row.get("price", row.get("p"))
-            if moment is not None and price is not None and start <= int(moment) <= end:
-                out.append((int(moment), float(price)))
-        return sorted(out)
+    def prices(
+        self, token: str, start: float, end: float, *, bucket: int = 60, max_pages: int = 20
+    ) -> list[tuple[int, float]]:
+        """(time, price) of a token from one moment to another, both included, oldest first:
+        the middle of its book, a point a ``bucket`` of seconds.
+
+        The service adds a few points of its own at the end (``resolution_seconds`` 0), dated
+        inside the stretch asked for but holding the price of now: 1.0 a minute before a
+        kickoff, once the match is over. They are left out."""
+        out: dict[int, float] = {}
+        # Fifteen days is the longest stretch it answers for.
+        for begin in range(int(start), int(end) + 1, 15 * 86400):
+            stop = min(begin + 15 * 86400, int(end) + 1)  # it leaves the end out
+            params: dict[str, Any] = {
+                "token_id": str(token), "start": begin, "end": stop, "bucket_seconds": int(bucket)
+            }  # fmt: skip
+            for _ in range(max_pages):
+                page = self._json(f"{DATA}/v2/prices-history", params=params)
+                rows = page.get("data") if isinstance(page, Mapping) else None
+                if not isinstance(rows, list):
+                    raise Unavailable("prices-history: unknown shape")
+                for row in rows:
+                    moment, price = row.get("timestamp"), row.get("price")
+                    if moment is None or price is None or not float(row.get("resolution_seconds") or 0) > 0:
+                        continue
+                    if start <= int(moment) <= end:
+                        out[int(moment)] = float(price)
+                more = page.get("pagination") or {}
+                if not more.get("has_more"):
+                    break
+                if not more.get("next_cursor"):
+                    raise Unavailable("prices-history: more pages but no cursor")
+                params["cursor"] = more["next_cursor"]
+            else:
+                raise Unavailable(f"prices-history: more than {max_pages} pages")
+        return sorted(out.items())
 
     def trades(self, condition: str, since: float, *, max_pages: int = 40) -> list[dict]:
         """Every trade of a market since a moment: ``time``, ``token``, ``price``, ``size``,

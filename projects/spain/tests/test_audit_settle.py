@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from lpoly.betting.decide import evaluate
+from lpoly.betting.review import bet_stats, paid_share
 from lpoly.model.markets import Outcome
 from lpoly.model.score_matrix import score_matrix
 from lpoly.pipeline import Pipeline
@@ -227,6 +228,46 @@ def test_settle_without_result_pays_what_polymarket_paid(tmp_path):
     assert out["settled"] == 2 and rows[dear]["hg"] is None and "0.5" in rows[dear]["settle_note"]
     pl.clob.resolution_price = lambda tok, s, e: 0.5
     assert pl._check_resolutions() == []                                # 本来就是按它结算的，不算不一致
+
+
+def test_cancelled_matches_count_as_half_in_every_table(tmp_path):
+    """三笔取消的注（0.60、0.40、0.50 买入，每股付 0.5）：平均每注 +2.8%，以前按赢 / 输算成 −16.7%。"""
+    pl = _pl(tmp_path)
+    pl._final_score = lambda *a: None
+    pl.espn.last_error = None
+    pl.http.get_json = lambda url, params=None, **kw: _closed(["0.5", "0.5"])
+    for price in (0.60, 0.40, 0.50):
+        _bet(pl, status="open", maker=0, hours_ago=80, price=price)
+    pl.settle()
+    assert {r["pays"] for r in pl.store.query("SELECT pays FROM bets")} == {0.5}
+    c = pl.shadow_eval().set_index("组").loc["C. 实际记录的注单（按成交记录口径）"]
+    assert c["每注收益"] == "+2.8%" and c["命中-价格"].startswith("+0.0")
+    assert "= +0.0 ±" in pl.evidence_summary()[0]
+    assert bet_stats(pl._settled_bets())["命中率"].iloc[0] == "50%"
+    assert set(pl.fill_basis_table()["命中率"]) == {"50%"}
+
+
+def test_old_bets_without_the_column_count_by_status(tmp_path):
+    pl = _pl(tmp_path)
+    _bet(pl, status="won", maker=0, pnl=10.0)
+    _bet(pl, status="lost", maker=0, pnl=-10.0)
+    bets = pl._settled_bets()
+    assert dict(zip(bets["status"], paid_share(bets))) == {"won": 1.0, "lost": 0.0}
+
+
+def test_settle_says_when_polymarket_could_not_be_read(tmp_path):
+    pl = _pl(tmp_path)
+    pl._final_score = lambda *a: None
+    pl.espn.last_error = None
+
+    def down(url, params=None, **kw):
+        raise ConnectionError("gamma down")
+
+    pl.http.get_json = down
+    bid = _bet(pl, status="open", maker=0, hours_ago=80)
+    notes = pl.settle()["notes"]
+    assert any("下次再试" in n and "gamma down" in n for n in notes) and not any("还没结算" in n for n in notes)
+    assert pl.store.query("SELECT status FROM bets WHERE id=?", (bid,))[0]["status"] == "open"
 
 
 def test_settle_without_result_waits_when_espn_is_down(tmp_path):

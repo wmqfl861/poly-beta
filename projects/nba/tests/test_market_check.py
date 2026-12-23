@@ -237,6 +237,9 @@ def test_calibrate_compares_results_with_the_simulation():
 # --- fetching and the command line ---------------------------------------------------
 
 
+BEFORE = int(TIP.timestamp()) - 7200
+
+
 class FakeHttp:
     """Gamma pages of closed markets, newest first, and a price history for any token."""
 
@@ -246,8 +249,17 @@ class FakeHttp:
 
     def get(self, url: str, params: dict):
         if url.endswith("/prices-history"):
-            self.asked.append(("history", params["market"]))
-            return {"history": [{"t": 1000, "p": 0.4}, {"t": 1600, "p": 0.42}]}
+            self.asked.append(("history", params["token_id"]))
+            assert params["start"] < TIP.timestamp() < params["end"]
+            point = {"resolution_seconds": 600}
+            return {
+                "data": [
+                    {"timestamp": BEFORE, "price": 0.4, **point},
+                    {"timestamp": BEFORE + 600, "price": 0.42, **point},
+                    # What the service adds at the end: the price of now, once the game is over.
+                    {"timestamp": BEFORE + 700, "price": 1.0, "resolution_seconds": 0},
+                ]
+            }
         self.asked.append((params["sports_market_types"], str(params["offset"])))
         kind = params["sports_market_types"]
         mine = [raw for raw in self.markets if raw["sportsMarketType"] == kind]
@@ -263,8 +275,8 @@ def test_fetch_keeps_recent_markets_and_picks_up_where_it_stopped(tmp_path, caps
     assert set(kept) == {raw["slug"] for raw in markets}  # the November game is too old
     history = json.loads((tmp_path / "cache" / "history.json").read_text())
     assert len(history) == len(markets) and set(map(tuple, next(iter(history.values())))) == {
-        (1000, 0.4),
-        (1600, 0.42),
+        (BEFORE, 0.4),
+        (BEFORE + 600, 0.42),
     }
     assert "totals: 7 markets since 2026-11-30, 0 unreadable" in capsys.readouterr().out
     # A second run finds every history on hand and asks only for the listings again.
