@@ -18,6 +18,7 @@ from ladder import ladder
 from nbapoly import Store, parse_market
 from nbapoly.espn import BookLine, EspnGame
 from nbapoly.ownmodel import SPREAD_RULE, TOTAL_RULE, W_MARGIN, W_TOTAL
+from nbapoly.playertotals import RULE as PLAYERS_TOTAL_RULE
 from nbapoly.store import Anchor
 
 FIRST = date(2026, 12, 8)
@@ -136,6 +137,17 @@ def fill(store: Store, *, days: int = 8, per_day: int = 3, seed: int = 7,
                     _call(slug, taken_at, start, margin, own_margin, own_margin, bet),
                     "players-3pt",
                 )
+            # The player model's total 4 points or more away buys the over or the under.
+            bet = None
+            if abs(total_gap) >= 4.0:
+                over = total_gap > 0
+                line = 1 if over else 2
+                token = f"{markets[4 + line]['slug']}:{0 if over else 1}"
+                ask = round(float(books[token].best_ask), 2)
+                bet = _bet(token, f"全场{'大' if over else '小'} {totals[line]:g}", ask, 6.0, 0.57)
+            store.record_totals_b_call(
+                _call(slug, taken_at, start, total, own_total, own_total, bet), PLAYERS_TOTAL_RULE
+            )
             # Polymarket at the close moved part of the way to the model, on most games.
             if number % 4 != 3:
                 close_markets, close_books = ladder(

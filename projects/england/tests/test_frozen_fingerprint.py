@@ -1,44 +1,72 @@
-"""指纹哨兵：D 段登记（docs/D段登记.md 第 5 节）冻结的代码指纹和配置哈希。
+"""代码指纹和配置哈希：每条影子记录都带着它们，评估时靠它们分清是哪份代码、哪套参数的预测。
 
-有人误改了冻结区（engpoly/model、engpoly/ai、engpoly/data、research/shadow.py、runner 的 13 个冻结函数、
-config.yaml 的冻结段），这里当场失败。重新登记时，在同一次提交里改下面的期望值。
-"""
+以前这里写死期望值，改一个字就失败，用来守“冻结”。2026-12-23 起代码可以改，规则换成：会改变预测的改动升
+engpoly.__version__（= 开一份新样本），指纹只记录、不拦截。"""
 from __future__ import annotations
 
-from types import SimpleNamespace
+import copy
 
+import pandas as pd
 import yaml
 
+from engpoly import __version__
 from engpoly.config import PROJECT_ROOT, Settings
-from engpoly.research import shadow
-
-CODE_VERSION = "1.1.0+faa3877739"
-HASH_BASE = "00c087f3c811"
-HASH_ADJ = "ca104bb9b2fb"
-HASH_BASE_V1 = "a16723d5aac3"
+from engpoly.research import d_eval, shadow
 
 
-def _cfg() -> Settings:
-    raw = yaml.safe_load((PROJECT_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
-    return Settings(raw=raw, root=PROJECT_ROOT)
+class Ctx:
+    def __init__(self, raw):
+        self.cfg = Settings(raw=raw, root=PROJECT_ROOT)
 
 
-def test_code_version_matches_registration():
-    assert shadow.code_version() == CODE_VERSION
+def _raw() -> dict:
+    return yaml.safe_load((PROJECT_ROOT / "config" / "config.yaml").read_text(encoding="utf-8"))
 
 
-def test_config_hashes_match_registration(monkeypatch):
-    ctx = SimpleNamespace(cfg=_cfg())
-    assert shadow.config_hash(ctx, "base") == HASH_BASE
-    assert shadow.config_hash(ctx, "base_v1") == HASH_BASE_V1
-    # base+adj 含大模型名（llm.model 没填时取环境变量 LLM_MODEL）：只在能拿到它时核对。
-    # 只读 .env 里的这一项，不把 .env 的其他内容（密钥）载入进程环境。
-    model = None
-    env_file = PROJECT_ROOT / ".env"
-    if env_file.exists():
-        from dotenv import dotenv_values
-        model = dotenv_values(env_file).get("LLM_MODEL")
-    if model:
-        monkeypatch.setenv("LLM_MODEL", model)
-    if ctx.cfg.get("llm.model") or ctx.cfg.env("LLM_MODEL"):
-        assert shadow.config_hash(ctx, "base+adj") == HASH_ADJ
+def _clean_env(monkeypatch):
+    for k in ("LLM_PROVIDER", "LLM_MODEL", "LLM_BASE_URL"):
+        monkeypatch.delenv(k, raising=False)
+
+
+def test_code_version_starts_with_the_sample_version():
+    v = shadow.code_version()
+    assert v == shadow.code_version() and v.split("+")[0] == __version__ and len(v.split("+")[1]) == 10
+
+
+def test_config_hash_follows_what_changes_the_forecast(monkeypatch):
+    _clean_env(monkeypatch)
+    a, raw = Ctx(_raw()), _raw()
+    raw["model"]["ridge"] = 99
+    b = Ctx(raw)
+    for scheme in ("base", "base+adj", "base_v1"):
+        assert shadow.config_hash(a, scheme) == shadow.config_hash(Ctx(copy.deepcopy(_raw())), scheme)
+        assert shadow.config_hash(a, scheme) != shadow.config_hash(b, scheme)
+
+
+def test_adjusted_scheme_hash_uses_the_model_that_really_runs(monkeypatch):
+    """没设 LLM_MODEL 时用的是服务商的默认模型，和写明这个模型应当是同一个哈希；换服务商或模型就不是。"""
+    _clean_env(monkeypatch)
+    ctx = Ctx(_raw())
+    default = ctx.cfg.llm_settings()["model"]
+    h = shadow.config_hash(ctx, "base+adj")
+    monkeypatch.setenv("LLM_MODEL", default)
+    assert shadow.config_hash(ctx, "base+adj") == h
+    monkeypatch.setenv("LLM_MODEL", "another-model")
+    assert shadow.config_hash(ctx, "base+adj") != h
+    monkeypatch.delenv("LLM_MODEL")
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    assert shadow.config_hash(ctx, "base+adj") != h
+
+
+def test_old_versions_are_not_mixed_into_the_current_sample():
+    class Db:
+        def query(self, sql, params=()):
+            if "shadow_results" in sql:
+                return pd.DataFrame(columns=["match_key", "hg", "ag"])
+            base = dict(created_utc="2026-12-26T10:00:00Z", kickoff_utc="2026-12-26T15:00:00Z", bid=0.4, ask=0.42,
+                        sel_line=None, p_model=0.5)
+            return pd.DataFrame([dict(base, record_id="old", kind="decision", code_version="1.1.0+faa3877739"),
+                                 dict(base, record_id="new", kind="decision", code_version=f"{__version__}+0123456789"),
+                                 dict(base, record_id="close", kind="close", code_version="1.1.0+faa3877739")])
+    assert list(d_eval.load_records(Db())[0]["record_id"]) == ["new", "close"]
+    assert len(d_eval.load_records(Db(), all_versions=True)[0]) == 3

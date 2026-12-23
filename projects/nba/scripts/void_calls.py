@@ -6,12 +6,13 @@ On 2026-12-18 at 22:29 Beijing time (14:29 UTC) Ak asked for the paper bets reco
 so far to be void and for a new scan ("之前的模拟单作废，重新扫描一下，给我推荐和模拟单").
 Each rule records a game once, at the first scan from 36 to 1 hours before tip-off, so
 a new scan records nothing for a game recorded before. This moves every record of the
-rules still recording (own-spread, own-total and players-3pt, with or without a bet) of
-each game that has not started, and the player model's record of the game that goes
-with players-3pt (player_calls), into tables of their own, voided_totals_b_calls and
-voided_player_calls, with when and why. Nothing is deleted and no table or column is
-dropped or renamed: the scans, the ledger and the registered tests no longer see the
-voided records, and the next scan records those games again as if for the first time.
+rules still recording (own-spread, own-total, players-3pt and, since 2026-12-22,
+players-total-4pt, with or without a bet) of each game that has not started, and the
+player model's record of the game that goes with players-3pt (player_calls), into
+tables of their own, voided_totals_b_calls and voided_player_calls, with when and why.
+Nothing is deleted and no table or column is dropped or renamed: the scans, the ledger
+and the registered tests no longer see the voided records, and the next scan records
+those games again as if for the first time.
 Games that have started keep their records and are settled as recorded. The stopped
 rules' records and the news (morale_calls, which places no bets) are left as they are.
 
@@ -29,8 +30,13 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 #: The rules that still record (docs/results/paper.md).
-RULES = ("own-spread", "own-total", "players-3pt")
-NAMES = {"own-spread": "自建模型·让分", "own-total": "自建模型·总分", "players-3pt": "球员模型"}
+NAMES = {
+    "own-spread": "自建模型·让分",
+    "own-total": "自建模型·总分",
+    "players-3pt": "球员模型·让分",
+    "players-total-4pt": "球员模型·总分",
+}
+RULES = tuple(NAMES)
 #: Each table and the voided records' table beside it.
 VOIDED = {"totals_b_calls": "voided_totals_b_calls", "player_calls": "voided_player_calls"}
 BEIJING = ZoneInfo("Asia/Shanghai")

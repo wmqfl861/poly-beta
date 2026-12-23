@@ -173,7 +173,9 @@ def test_a_run_takes_each_step_in_order_and_ends_with_the_report(tmp_path):
     assert first[0].startswith("# NBA 盘口扫描") and SUMMARY in first[2]
     assert not any(line.startswith("closing prices incomplete") for line in result.lines)
     # Only the archive is backed up, and it is whole; the ledger is in place.
-    assert sorted(path.name for path in result.backup.iterdir()) == ["nbapoly.sqlite"]
+    assert sorted(path.name for path in result.backup.iterdir()) == [
+        "nbapoly.sqlite", "nbapoly.sqlite.mark",
+    ]
     with sqlite3.connect(result.backup / "nbapoly.sqlite") as copy:
         assert copy.execute("SELECT COUNT(*) FROM kept").fetchone() == (50,)
     names = sorted(path.name for path in result.reports.iterdir())
@@ -240,7 +242,7 @@ def test_daily_also_backs_up_the_history_and_every_other_database(tmp_path):
         ["data/injuries.sqlite", f"{backup}/injuries.sqlite"],
         ["--warn-over", "500", "data/nbapoly.sqlite", f"{backup}/nbapoly.sqlite"],
     ]
-    assert sorted(path.name for path in backup.iterdir()) == [
+    assert sorted(path.name for path in backup.iterdir() if path.suffix != ".mark") == [
         "early_totals.tar.gz", "history.sqlite", "injuries.sqlite", "nbapoly.sqlite",
     ]  # fmt: skip
     ending(result)
@@ -298,7 +300,8 @@ def test_a_missing_archive_is_restored_from_the_backup_before_anything_else(tmp_
     assert result.status == 0
     assert "restored data/nbapoly.sqlite from the backup" in result.lines
     assert result.commands[:2] == ["backup_db.py", "ingest"]
-    restore = ["--settle", "0", f"{backup}/nbapoly.sqlite", "data/nbapoly.sqlite"]
+    restore = ["--restore", "--if-behind", "--settle", "0"]
+    restore += [f"{backup}/nbapoly.sqlite", "data/nbapoly.sqlite"]
     assert result.backups()[0] == restore
     assert rows(tree / "data" / "nbapoly.sqlite") == 50
     ending(result)

@@ -10,9 +10,10 @@
 #   - 07:44 第 1 项第一步：news 段改成下面的来源口径（备份 config.yaml.bak_20261215）
 #   - 第 2 项第二步（代码 + 配置，上线时间见 README 第 7 节末尾）：加 22 家俱乐部官网 RSS（news.team_feeds）和表 C 的 4 个媒体 RSS；
 #     代码里同时上线：“标题 + 开头 300 字”归队、队名泛词（deportivo / espanol / sociedad）不再错归、大名单保险、news --collect-only
+# 2026-12-23：结算、换季和数据过期的处理改了，新单记在 s1223 下，从 1000 起算；s1214 的样本到此为止，不改写、不混算
 betting:
-  strategy: s1214
-  bankroll_scope: strategy   # P1-1：s1214 的资金只算本版自己的盈亏，从 1000 起算（s1208 是 all：所有策略加在一起）
+  strategy: s1223
+  bankroll_scope: strategy
 
 rfef:
   enabled: true

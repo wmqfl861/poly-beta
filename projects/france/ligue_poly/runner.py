@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 import numpy as np
 import pandas as pd
 
+from . import SAMPLE_ID, __version__
 from .betting.staking import apply_daily_cap
 from .config import market_mode
 from .data import football_data, news
@@ -619,6 +620,42 @@ def apply_residual(cfg: dict, engine: Engine, pm_matches: list, infos: dict,
     return {"used": True, "matches": len(mults), "trained_until": model.trained_until, "schedule": has_sched}
 
 
+def residual_problem(cfg: dict, stats: dict, has_matches: bool = True) -> str | None:
+    """配置里要用修正层、这次却没用上：返回原因。只剩统计核心是另一个模型（大小球概率平均差三四个百分点，
+    和下注门槛一样大），这种轮次照常定价、入库，但不出推荐，也不记影子。"""
+    m = cfg["model"]
+    if stats.get("used") or not has_matches or not (m.get("residual") or {}).get("enabled") \
+            or str(m.get("core", "split")) != "split" or not (m.get("residual") or {}).get("required", True):
+        return None
+    why = {"no model": "还没有训练过", "stale": "太久没更新"}.get(str(stats.get("reason")), str(stats.get("reason")))
+    return f"修正层没用上（{why}），这一轮只有统计核心，不出推荐：运行 python -m ligue_poly train"
+
+
+def hold_back(cands: list, reason: str) -> None:
+    for c in cands:
+        if c.accepted or c.shadow:
+            c.accepted, c.shadow, c.stake, c.shadow_stake, c.reason = False, False, 0.0, 0.0, reason
+
+
+_CODE_ID: str | None = None
+
+
+def engine_version(cfg: dict, residual_stats: dict) -> str:
+    """这一轮用的代码、参数和修正层，写进每一行信号：版本+代码指纹 | 参数指纹 | 修正层训练到哪天。"""
+    global _CODE_ID
+    import hashlib
+
+    if _CODE_ID is None:
+        h, root = hashlib.sha1(), Path(__file__).resolve().parent
+        for p in sorted(root.rglob("*.py")):
+            h.update(p.relative_to(root).as_posix().encode() + b"\0" + p.read_bytes())
+        _CODE_ID = h.hexdigest()[:10]
+    keep = {k: cfg.get(k) for k in ("model", "risk", "player_data", "leagues")}
+    c = hashlib.sha1(json.dumps(keep, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:10]
+    res = f"residual {residual_stats.get('trained_until')}" if residual_stats.get("used") else "core only"
+    return f"{__version__}+{_CODE_ID}|{c}|{res}"
+
+
 def fetch_reference(cfg: dict, pm_matches: list, infos: dict, offline: bool = False, session=None) -> dict:
     """博彩参考（The Odds API，Pinnacle 优先）写进 infos[...].market；只作对照与分歧标注，不进概率、筛选与注码。
 
@@ -720,10 +757,12 @@ def polymarket_stats(pm_matches: list) -> dict:
             "skipped": dict(sorted(skipped.items())), "warnings": dict(sorted(warnings.items()))}
 
 
-def load_pm_matches(gamma: GammaClient, pmc: dict, leagues: list, days: int, errors: dict) -> list:
+def load_pm_matches(gamma: GammaClient, pmc: dict, leagues: list, days: int, errors: dict,
+                    incomplete: set | None = None) -> list:
     """Polymarket 上未来 days 天的比赛。按联赛、按事件各自容错：某个联赛的列表或某场比赛的盘口取不到，
-    只跳过它（记进 errors["gamma"]），不让整轮扫描失败。"""
+    只跳过它（记进 errors["gamma"]），不让整轮扫描失败。incomplete：把没读全的联赛加进这个集合。"""
     out = []
+    incomplete = set() if incomplete is None else incomplete
     for lg in leagues:
         tag = (pmc.get("tags") or {}).get(lg)
         sid = (pmc.get("series") or {}).get(lg)
@@ -733,12 +772,14 @@ def load_pm_matches(gamma: GammaClient, pmc: dict, leagues: list, days: int, err
             events = gamma.list_upcoming_main_events(tag, days, series_id=sid)
         except Exception as e:  # noqa: BLE001
             _err(errors, "gamma", f"{lg} 赛事列表：{e}")
+            incomplete.add(lg)
             continue
         for ev in events:
             try:
                 m = gamma.load_match(ev)
             except Exception as e:  # noqa: BLE001
                 _err(errors, "gamma", f"{ev.get('slug')}：{e}")
+                incomplete.add(lg)
                 continue
             if m is None:
                 continue
@@ -808,8 +849,9 @@ def _run_scan(cfg: dict, run_id: str, days: int, live: bool, offline_history: bo
     risk = risk_from_cfg(cfg)
     pmc = cfg["polymarket"]
     gamma = GammaClient(pmc["gamma_url"])
-    pm_matches = load_pm_matches(gamma, pmc, cfg["leagues"], days, errors)
-    save_upcoming(Path(cfg["data_dir"]) / "upcoming.json", pm_matches)
+    incomplete: set = set()
+    pm_matches = load_pm_matches(gamma, pmc, cfg["leagues"], days, errors, incomplete)
+    save_upcoming(Path(cfg["data_dir"]) / "upcoming.json", pm_matches, incomplete)
     log.info("Polymarket: %d upcoming matches", len(pm_matches))
     pm_stats = polymarket_stats(pm_matches)
     lap("gamma")
@@ -936,6 +978,9 @@ def _run_scan(cfg: dict, run_id: str, days: int, live: bool, offline_history: bo
         _err(errors, "residual", f"修正层（本轮只用统计核心）：{e}")
         residual_stats = {"used": False, "reason": str(e)[:200]}
     lap("residual")
+    core_only = residual_problem(cfg, residual_stats, bool(pm_matches))
+    if core_only:
+        _err(errors, "residual", core_only)
 
     # ---- 比赛级 AI 研判（缓存：输入不变就复用） ----
     try:
@@ -957,11 +1002,17 @@ def _run_scan(cfg: dict, run_id: str, days: int, live: bool, offline_history: bo
 
     # ---- 预测 + 定价（按场次容错：一场出错只跳过这一场） ----
     preds, by_match = [], {}
+    tokens = [o.token_id for m in pm_matches for o in m.outcomes]
     try:
-        books = ClobPublic(pmc["clob_url"]).books([o.token_id for m in pm_matches for o in m.outcomes])
+        books = ClobPublic(pmc["clob_url"]).books(tokens)
     except Exception as e:  # noqa: BLE001
         _err(errors, "books", f"Polymarket 订单簿（本轮没有卖单数据，不出信号）：{e}")
         books = {}
+    # 一场比赛一张订单簿都没取到 = 这一轮没看到它的价格，不等于“看过、没有便宜的”：这些行不入库，
+    # 否则账本的 last 口径会把上一轮选中的注当成已经放弃
+    no_books = {m.match_key for m in pm_matches if m.outcomes and not any(o.token_id in books for o in m.outcomes)}
+    if no_books and "books" not in errors:
+        _err(errors, "books", f"{len(no_books)} 场比赛没有取到订单簿，这一轮不入库：" + "，".join(sorted(no_books)[:5]))
     lap("books")
     mb = cfg["model"]["market_blend"]
     for m in pm_matches:
@@ -978,6 +1029,8 @@ def _run_scan(cfg: dict, run_id: str, days: int, live: bool, offline_history: bo
         except Exception as e:  # noqa: BLE001
             _err(errors, "pricing", f"预测/定价 {m.title}：{e}")
             continue
+        if core_only:
+            hold_back(cands, core_only)
         preds.append(pred)
         by_match[pred.match_key] = cands
     all_cands = [c for cs in by_match.values() for c in cs]
@@ -990,7 +1043,10 @@ def _run_scan(cfg: dict, run_id: str, days: int, live: bool, offline_history: bo
     # ---- 下单（可选） ----
     live_ok = live and pmc.get("live_trading")
     orders = []
+    engine_id = engine_version(cfg, residual_stats)
     for mk, cands in by_match.items():  # 每场比赛的信号一起入库、提交一次（以前每行提交一次，一次扫描上千次）
+        if mk in no_books:
+            continue
         try:
             for c in cands:
                 payload = None
@@ -1004,7 +1060,7 @@ def _run_scan(cfg: dict, run_id: str, days: int, live: bool, offline_history: bo
                         payload = place_limit_order(c.token_id, "BUY", price, size, post_only=bool(use_maker),
                                                     private_key_env=pmc["private_key_env"], dry_run=not go)
                         orders.append(payload)
-                engine.store.save_signal(run_id, c, payload, commit=False)
+                engine.store.save_signal(run_id, c, payload, commit=False, sample=SAMPLE_ID, engine=engine_id)
             engine.store.commit()
         except Exception as e:  # noqa: BLE001
             engine.store.conn.rollback()

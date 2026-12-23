@@ -205,9 +205,9 @@ def test_bankroll_scope_strategy(tmp_path):
     pl = Pipeline(make_cfg(tmp_path))
     for strat, pnl in (("s1208", -50.0), ("s1214", 7.0)):
         pl.store.insert("bets", {"created": now_iso(), "mode": "paper", "status": "lost", "pnl": pnl, "strategy": strat})
-    assert pl.bankroll("paper", "s1214") == pytest.approx(957.0)                # 默认 all：全部加在一起
-    pl.cfg["betting"]["bankroll_scope"] = "strategy"
-    assert pl.bankroll("paper", "s1214") == pytest.approx(1007.0)
+    assert pl.bankroll("paper", "s1214") == pytest.approx(1007.0)               # 默认 strategy：只算自己这一版
+    pl.cfg["betting"]["bankroll_scope"] = "all"
+    assert pl.bankroll("paper", "s1214") == pytest.approx(957.0)
 
 
 # ---------------------------------------------------------------- P1-5

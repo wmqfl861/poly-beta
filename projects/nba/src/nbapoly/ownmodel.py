@@ -584,8 +584,13 @@ def first_look(first: date) -> date:
     return LAST_DAY + timedelta(days=max(0, (first - LATE_START).days))
 
 
-def check_rows(store: Any, kind: str, *, simulations: int = 100_000) -> list[CheckRow]:
+def check_rows(
+    store: Any, kind: str, *, rule: str | None = None, simulations: int = 100_000
+) -> list[CheckRow]:
     """Every game recorded under the kind's rule, with its close and result as far as known.
+
+    ``rule`` names another rule whose records are read in place of ours
+    (:mod:`nbapoly.playertotals`).
 
     Polymarket's close is read off the closing prices of its central lines
     against the game's last own scan before tip-off, as the review reads it
@@ -595,7 +600,7 @@ def check_rows(store: Any, kind: str, *, simulations: int = 100_000) -> list[Che
     """
     from .review import _Closing, _finals, _market_close
 
-    calls = store.totals_b_calls(RULES[kind])
+    calls = store.totals_b_calls(RULES[kind] if rule is None else rule)
     markets: dict[str, list[Market]] = {}
     for market, _terms in store.all_markets():
         if market.game.slug in calls:

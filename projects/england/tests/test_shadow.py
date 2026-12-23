@@ -27,6 +27,9 @@ class Cfg:
     def env(self, k):
         return None
 
+    def llm_settings(self):
+        return {"provider": "zhipu", "model": "glm"}
+
 
 class Ctx:
     def __init__(self, tmp_path):

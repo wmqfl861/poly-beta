@@ -550,6 +550,9 @@ def cmd_predict(cfg, args, scan_mode: str | None = None, confirm: bool = False):
         age = pl.model_age_days(models)
         if age is not None and age > 3:     # P1-2：夜间 fit 失败时不能拿旧模型记模拟单
             raise RuntimeError(f"模型已 {age} 天没更新，先运行 fit（确实要用旧模型时加 --allow-stale-model）")
+        stale = pl.stale_results()
+        if stale:                           # 每晚都重拟合，模型日期是新的，但数据可能早就断了
+            raise RuntimeError("；".join(stale) + "，先运行 update（确实要照旧数据算时加 --allow-stale-model）")
     preds = pl.predict(fx, models, use_adjustments=not args.no_adjust)
     scan = None
     if scan_mode is not None:

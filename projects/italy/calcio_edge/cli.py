@@ -332,7 +332,7 @@ def cmd_scan(a) -> None:
                   + (f"，{s0} 笔之前已记过" if s0 else ""))
         if v2:
             # 撤单（P2-6）：同一规则族里之前挂的单，按这次扫描的公允价已经不够便宜（公允价 − 门槛 < 挂单价）就撤，
-            # 成交只算到撤单为止。只撤不改价：撤掉的单之前可能已经部分成交，这个盘口仍算持有，不再重新挂
+            # 成交只算到撤单为止。撤单前成交过的，这个盘口仍算持有；一份都没成交的释放占用，下一轮可以重新挂
             thr = {lg: r_.edge_min for lg, r_ in rules.items()}
             done_c = 0
             for lab, s_ in ((news_label if adjust is not None else plain_label, sig[has_news] if adjust is not None else sig),

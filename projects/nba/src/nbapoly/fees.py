@@ -40,14 +40,18 @@ class FeeSchedule:
     def from_gamma(cls, market: Mapping[str, Any]) -> "FeeSchedule":
         """Build the schedule from a Gamma API market object.
 
-        A market with ``feesEnabled`` false, or with no schedule, trades free.
+        Only a market that says ``feesEnabled`` false trades free. One that says
+        nothing, or leaves its schedule or rate out, is charged the documented
+        sports rate: a field missing from an answer must not look like an edge
+        of up to 1.25 points.
         """
-        schedule = market.get("feeSchedule")
-        if not market.get("feesEnabled") or not schedule:
+        if market.get("feesEnabled") is False:
             return NO_FEE
+        schedule = market.get("feeSchedule") or {}
+        rate, exponent = schedule.get("rate"), schedule.get("exponent")
         return cls(
-            rate=float(schedule.get("rate", 0.0)),
-            exponent=float(schedule.get("exponent", 1.0)),
+            rate=SPORTS.rate if rate is None else float(rate),
+            exponent=SPORTS.exponent if exponent is None else float(exponent),
         )
 
     def per_share(self, price: float) -> float:

@@ -2,8 +2,8 @@
 
 bankroll_usd: 1000          # 资金规模（美元），仓位按它计算
 leagues: [BL1, BL2]          # BL1 = 德甲，BL2 = 德乙
-season: 2026                 # 当前赛季起始年（2026 = 2026/27）
-history_seasons: [2022, 2023, 2024, 2025, 2026]
+season: auto                 # 当前赛季起始年；auto = 按日期算，7 月 1 日起是新赛季
+history_seasons: auto        # 当前赛季和之前四个赛季；也可以写成列表
 
 model:
   half_life_days: 180        # 时间衰减半衰期（per_league 没写的联赛用这里）

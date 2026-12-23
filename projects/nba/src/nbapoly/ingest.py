@@ -10,6 +10,7 @@ from statistics import median
 from typing import Any, Callable, Iterable, Iterator, Protocol, Sequence
 
 from .espn import PLAY_IN, PLAYOFFS, REGULAR_SEASON, EspnGame, parse_box, parse_summary_line
+from .http import BlockedHost, HttpError
 from .polymarket import Market
 from .polymarket_client import MAX_HISTORIES_PER_REQUEST
 from .store import Store
@@ -117,15 +118,22 @@ def ingest_summaries(
     """Record the box score, and the sportsbook line if ESPN still has it, of each game.
 
     One request per game, with a pause in between to stay a light user of a
-    free service. Returns how many games were recorded and what went wrong
-    with the others.
+    free service. A game whose summary cannot be fetched is skipped, and asked
+    for again next time. Returns how many games were recorded and what went
+    wrong with the others.
     """
     recorded = 0
     problems: list[str] = []
     for index, espn_id in enumerate(espn_ids):
         if index:
             sleep(pause)
-        payload = client.summary(espn_id)
+        try:
+            payload = client.summary(espn_id)
+        except BlockedHost:
+            raise
+        except HttpError as exc:  # asked for again at the next run
+            problems.append(f"{espn_id}: {exc}")
+            continue
         try:
             teams, players = parse_box(payload)
         except ValueError as exc:

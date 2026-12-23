@@ -8,6 +8,7 @@ from nbapoly import Store, cli
 from nbapoly.combined import HEADING, add_to_report, markdown, merge, section, team
 from nbapoly.liveplayers import RULE as PLAYERS_RULE
 from nbapoly.ownmodel import SPREAD_RULE, TOTAL_RULE
+from nbapoly.playertotals import RULE as PLAYERS_TOTAL_RULE
 
 BEIJING = ZoneInfo("Asia/Shanghai")
 TAKEN = datetime(2026, 12, 18, 14, 38, 13, tzinfo=timezone.utc)
@@ -84,6 +85,7 @@ def test_totals_and_spreads_only_our_own_model_bet_on_say_why_the_player_model_d
             game: row(game, None),
             other: row(other, None, note="模型和 Polymarket 差 -2.1 分，不到 3 分"),
         },
+        PLAYERS_TOTAL_RULE: {game: row(game, None, note="模型和 Polymarket 差 +3.9 分，不到 4 分")},
     }
     picks, _ = merge(calls, [game, other])
     assert [(p.game, p.kind, p.agreement) for p in picks] == [
@@ -91,8 +93,73 @@ def test_totals_and_spreads_only_our_own_model_bet_on_say_why_the_player_model_d
         (game, "total", None),
     ]
     text = markdown(picks, [], BEIJING)
-    assert "按球员模型的总分 224.2（Polymarket 219.8），信 30%；球员模型不单独下总分" in text
+    assert (
+        "只有自建模型：球员模型没下（模型和 Polymarket 差 +3.9 分，不到 4 分）；"
+        "球员模型算总分 224.2，Polymarket 算 219.8" in text
+    )
     assert "只有自建模型：球员模型没下（模型和 Polymarket 差 -2.1 分，不到 3 分）" in text
+
+
+def test_a_total_both_rules_bet_on_the_same_side_of_is_one_pick_marked_as_agreeing():
+    game = "nba-nyk-was-2026-12-18"
+    calls = {
+        TOTAL_RULE: {game: row(game, "全场大 221.5", pm=219.8, model=226.2)},
+        PLAYERS_RULE: {game: row(game, "Wizards +7.5")},
+        PLAYERS_TOTAL_RULE: {game: row(game, "全场大 219.5", stake=10.0, pm=219.8, model=226.2)},
+    }
+    picks, alone = merge(calls, [game])
+    (pick,) = picks
+    assert (pick.kind, pick.label, pick.stake, pick.agreement) == (
+        "total",
+        "全场大 221.5",
+        2.4,
+        "agree",
+    )
+    # The spread only the player model bet on is still listed after it.
+    assert [r["label"] for r in alone] == ["Wizards +7.5"]
+    text = markdown(picks, alone, BEIJING)
+    assert (
+        "两个模型一致：球员模型也买了 全场大 219.5；球员模型算总分 226.2，Polymarket 算 219.8"
+        in text
+    )
+    # The two start from the same numbers, and the section says so.
+    assert "一致只说明差得多，不是多一份证据" in text
+    under = {**calls, PLAYERS_TOTAL_RULE: {game: row(game, "全场小 223.5")}}
+    ((pick,), _) = merge(under, [game])
+    assert pick.agreement == "odds"
+
+
+def test_a_total_only_the_player_model_bet_on_is_listed_after():
+    game = "nba-nyk-was-2026-12-18"
+    calls = {
+        TOTAL_RULE: {game: row(game, None)},
+        PLAYERS_TOTAL_RULE: {game: row(game, "全场小 219.5", ask=0.48)},
+    }
+    picks, alone = merge(calls, [game])
+    text = markdown(picks, alone, BEIJING)
+    assert picks == [] and "尼克斯 @ 奇才 全场小 219.5（卖价 0.48）。" in text
+
+
+def test_a_rule_that_records_a_game_later_does_not_bring_back_the_picks_before_it():
+    # As on the first scan with the player model's totals: our own model recorded both
+    # games two hours before, and bet on the first.
+    first, second = "nba-nyk-was-2026-12-18", "nba-cle-det-2026-12-18"
+    earlier = TAKEN - timedelta(hours=2)
+    calls = {
+        TOTAL_RULE: {
+            first: row(first, "全场大 221.5", taken=earlier),
+            second: row(second, None, taken=earlier),
+        },
+        PLAYERS_TOTAL_RULE: {
+            first: row(first, "全场大 219.5"),
+            second: row(second, "全场小 230.5"),
+        },
+    }
+    now = TAKEN.isoformat(timespec="seconds")
+    picks, alone = merge(calls, [first, second], now)
+    assert picks == [] and [r["label"] for r in alone] == ["全场小 230.5"]
+    ((pick,), _) = merge(calls, [first, second])
+    assert (pick.label, pick.agreement) == ("全场大 221.5", "agree")
 
 
 def test_a_spread_the_two_bet_on_different_teams_is_marked_at_odds():

@@ -12,7 +12,7 @@
 | 抓取 Polymarket 盘口和订单簿，存入本地数据库 | 已完成，用实时数据验证过 |
 | ESPN 的赛程、比分、技术统计、博彩公司盘口线、伤病名单 | 已完成，近三个赛季的比赛结果已回填，其中 1,398 场带博彩公司盘口 |
 | 比分分布的参数 | 已用真实比赛拟合，并和 Polymarket 自己的盘口阶梯核对过（见下文"数字从哪来"） |
-| 实时扫描：给每个盘口定价，按各条规则记模拟盘 | 已完成。2026-12-07 起全部改成模拟盘：第一版、总分新模型（`--totals-b`）、让分跟 DraftKings（`--spreads-paper`）、球员模型（`--players`），以及前三条加入球员模型的并行版本（`--with-players`），都不是下注建议，见 `docs/results/paper.md`。2026-12-08 起用到 DraftKings 的规则停了，定时扫描带 `--own`：不读 DraftKings，每个结果按自建模型定价，记它自己的模拟盘，另记球员模型（`--players`）和新闻士气（`--morale`） |
+| 实时扫描：给每个盘口定价，按各条规则记模拟盘 | 已完成。2026-12-07 起全部改成模拟盘：第一版、总分新模型（`--totals-b`）、让分跟 DraftKings（`--spreads-paper`）、球员模型（`--players`），以及前三条加入球员模型的并行版本（`--with-players`），都不是下注建议，见 `docs/results/paper.md`。2026-12-08 起用到 DraftKings 的规则停了，定时扫描带 `--own`：不读 DraftKings，每个结果按自建模型定价，记它自己的模拟盘，另记球员模型（`--players`，让分和大小球）和新闻士气（`--morale`） |
 | 单队大小分 | 读取、结算规则和定价都用一周已结束的比赛核对过。实时订单簿也核对过（2026-12-06 18:20 UTC 的扫描）：7 场比赛的 328 个结果都能读取和定价；买卖价差在 3 美分以内的 11 个结果，公平值和中间价平均差 −0.7 个百分点，最大 3.2。大多数订单簿很宽（价差中位数 59 美分），能买到的量很小 |
 | 球队基线模型和回测 | 已完成。两个赛季的结论都是它不比博彩公司盘口准，所以目前不参与定价。回测里唯一的线索（按模型方向买早盘总分）已用 Polymarket 两个赛季 1,333 场比赛的价格检验过，扣掉成本不赚钱（见"这条线索在 Polymarket 上成不成立"） |
 | 球员状态和伤病：每名球员缺阵值多少分，关键球员状态未定时搁置下注 | 已完成。分值按得分和上场时间估算，用两个赛季的博彩公司盘口校准过 |
@@ -27,6 +27,7 @@
 | 第二版关卡 2（让分）：出场模型（官方伤病报告 + 技术统计）接进比赛模型，能不能预见 Polymarket 让分早盘到收盘的走势 | 2026-12-06 评了两次，都不通过，让分按规则停在这一关。第一次（第一次读得出盘口就下注）：2025-26 赛季相关系数 0.158、下注占比 5.6%、收盘价优势 +0.37 分；2026-27 赛季相关系数 0.376 达标，但下注占比只有 1.2%。第二次（两队伤病名单都交了再下注）：两个赛季相关系数 0.130 和 0.274，下注占比 1.4% 和 0.9%。规则见 `docs/preregistration/gate2.md` 和 `docs/preregistration/gate2-lists.md`，结果见 `docs/results/gate2.md` |
 | 让分按卖价重查：只看盘口有真实成交以后，价格用真实成交的卖价（Polymarket 新挂的让分盘头十几个小时只有占位挂单，关卡 2 读到的早盘大多是假价格） | 2026-12-07 做完，不是事先登记的检验。1,394 场、135 万笔开赛前成交：模型线、伤病消息、独赢盘、球队和定价上的偏差，按真实卖价都赢不过约 0.56 分的成本；就算事先知道 DraftKings 的收盘线，开赛前 4 小时往那边买的实际回报也只有 +4.4% ± 6.3%。扫描里不加新的让分建议，见 `docs/results/spreads-ask.md`。2026-12-07 起扫描另记让分模拟盘：Polymarket 让分主盘和 DraftKings 差 1 分以上就跟 DraftKings，没有被证明有用，见 `docs/results/paper.md` |
 | 球员模型：用逐回合记录给全员评分（在场时每 100 回合多赢几分），按官方伤病报告、伤病新闻（AI 读）和近期分钟算今晚谁打、打多久，得出每场的主队净胜分、胜率和每名球员缺阵的影响 | 2026-12-07 建好并登记，只记录（之后改了上场概率：按报告状态分开算，有伤病新闻先按新闻，合并后的第一次扫描起生效，之前已记下的比赛保留原记录，检验时改动前后再分开报一次）：每次扫描（`--players`）列出开赛前 36 小时内每场比赛的模型线和缺阵影响，每场在第一次读得出 Polymarket 主盘时记一次，和 Polymarket 差 3 分以上记一笔模拟下注。开发期在 Polymarket 早盘时刻（1,377 场），模型和早盘的差距有约 13% 会在开赛前被市场补上，到收盘时就不再比收盘线多知道什么。美国比赛日 2026-12-08 到 2027-02-06 的记录在 2027-02-08 检验一次。规则见 `docs/preregistration/players.md`，开发记录见 `docs/results/players.md` |
+| 球员模型的大小球：按它自己算的总分判断全场大小分，不往 Polymarket 收缩 | 2026-12-22 应要求加上并登记，只记模拟盘（`--players` 一起记）：和 Polymarket 差 4 分以上就跟模型。开发期的回测等于不赚不赔。2027-02-08 前后检验一次。规则见 `docs/preregistration/players-total.md`，开发记录在 nba-poly 仓库 |
 | 球员模型并入之前的规则：第一版、总分新模型、让分跟 DraftKings 各加一个“+球员模型”的并行版本 | 2026-12-07 应要求加入并登记，只记模拟盘：各自用的线先往球员模型挪（净胜分 13%、总分 10%，是开发期 Polymarket 早盘到收盘平均往模型走的比例），和原规则在同样的比赛上各记各的，原规则不变。总分用新做的进攻、防守评分算。开发期能比的只有总分那一对（按月向前试跑 906 场）：并行版本下注 133 场、收盘价优势 +0.82 ± 0.18 分，原规则 24 场、+1.05 ± 0.75 分，一笔的成本约 1 分。和球员模型同一天判定，见 `docs/preregistration/with-players.md`，开发记录见 `docs/results/players.md` 第 5、6 节 |
 | 新闻士气：AI（智谱 glm-5.3-flash，思考 max）读 30 支球队的新闻，只判断伤病以外的影响（换帅、交易传闻、更衣室矛盾等），给出每场净胜分加减 | 2026-12-07 建好并登记，只记录、不进任何规则：每次例行扫描先收集新闻（`morale collect`）、打分（`morale score`，走 GLM Coding Plan，要云环境里 `open.bigmodel.cn` 的网络密钥），扫描（`--morale`）列出各队指数并每场记一次。检验和球员模型同一天，见 `docs/preregistration/news-morale.md` |
 | 第二版总分模型 B：以球队节奏和效率为底，球员只作阵容修正（第二版的比赛模型在关卡 1 总分没过之后重做） | 2026-12-06 冻结并登记，只用新比赛检验：评分期是 2026-12-07 到 2027-02-06，之后判定一次关卡 1 和关卡 2。开发期在看过的比赛上离收盘总分 3.08 分（第一版 3.56），不算证据。规则见 `docs/preregistration/totals-b.md`，开发记录见 `docs/results/totals-b.md`。2026-12-06 应要求凭回测直接用于推荐，当晚发现回测读到的是 Polymarket 刚挂出的盘口上的假报价，已撤回。只认真实盘口重算，模型对收盘总分往哪走几乎没有预见力（相关系数 0.15）。2026-12-07 起只做模拟盘：每次扫描按 1 分门槛记下模拟下注，不建议下注，见 `docs/results/totals-live.md`。它按 DraftKings 的收盘总分校准，也以它为目标，2026-12-08 起停用（Ak 决定不用 DraftKings），模拟盘停记、登记的检验取消，见 `docs/preregistration/totals-b.md` 修改记录 |
@@ -50,6 +51,7 @@ python examples/offline_demo.py     # 离线示例，不需要联网
 python -m nbapoly scan --bankroll 1000 --db data/nbapoly.sqlite --own   # 定时扫描用 --own：按自建模型定价，不读 DraftKings
 python -m nbapoly scan --bankroll 1000 --db data/nbapoly.sqlite   # 第一版：按 DraftKings 的盘口定价（2026-12-08 起不再用）
 python -m nbapoly own test          # 自建模型的登记检验（2027-02-08 前后第一次）
+python -m nbapoly players totals    # 球员模型大小球的登记检验（2027-02-08 前后）
 python -m nbapoly ingest            # 更新比赛结果、技术统计、博彩公司盘口（本月和上月），补上已开赛盘口的收盘价
 python -m nbapoly ingest --season 2027   # 回填整个赛季，2027 表示 2026-27
 python -m nbapoly backtest          # 球队模型和阵容调整的回测，和博彩公司盘口比较
@@ -245,7 +247,7 @@ ESPN 的伤病名单给每名球员三样东西：一个状态（Out、Day-To-Da
 
 2026-12-07 应要求加的两样东西，都先只记录、按事先登记的方法在新比赛上检验（`docs/preregistration/players.md`、`docs/preregistration/news-morale.md`），不是下注建议。
 
-**球员模型**（`stints.py`、`playermodel.py`、`rotation.py`、`liveplayers.py`）：
+**球员模型**（`stints.py`、`playermodel.py`、`rotation.py`、`liveplayers.py`、`playertotals.py`）：
 
 - 把 ESPN 逐回合记录切成“上场五人段”（两队各五人在场的一段），2015-16 以来 14,497 场，覆盖 99% 的上场时间。
 - 每名球员一个评分：在场时球队每 100 回合多赢几分。对五人段做带技术统计先验的岭回归，近 3 年比赛、一年半衰期。
@@ -254,7 +256,8 @@ ESPN 的伤病名单给每名球员三样东西：一个状态（Out、Day-To-Da
 - 报告的球员模型一节写明用的是哪一份官方伤病报告（美东时间）；它比扫描早 3 小时以上时注明官网这次没读到更新的。
 - 用到哪些比赛：评分、名单和分钟只用扫描 3 小时前已经开赛的比赛。定时任务每次扫描前先把本赛季新打完的比赛摘要下载、读进 `data/history.sqlite`（限时 3 分钟，没做完下次接着做）；资料库里还缺已经打完的比赛时，报告在“评分用到 … 为止的比赛”后面写明缺哪几场。背靠背看前一天有没有比赛，赛程除了资料库和这次的盘口，还读扫描数据库里扫描前后三天的比赛（延期、取消的不算；没有扫描数据库时读 ESPN 前一天的赛程）。
 - 总分：同样的五人段，两队各自的得分对场上球员做回归，给每人一个进攻评分（每 48 分钟本队多得几分）和防守评分（对手少得几分），按今晚的分钟加起来，再加联盟近 60 天的得分水平和平均加时（`liveplayers.points`）。没有对着市场校准，只用它离盘口多远。
-- `python -m nbapoly players ratings --team lal` 列出现在的评分；`players stints` 补切新比赛；`players test` 按登记的方法检验扫描的记录；`players versions` 按登记的方法比较之前三条规则和它们加入球员模型的版本。
+- 两条模拟盘规则：**让分**和 Polymarket 差 3 分以上、**大小球**（全场总分，`playertotals.py`，2026-12-22 起）差 4 分以上，就站到模型那边，每场各记一次。大小球用的总分和自建模型是同一个数，区别是自建模型只信三成，这里全信；所以“综合推荐”里两个模型一致，只说明差得多，不是多一份证据。
+- `python -m nbapoly players ratings --team lal` 列出现在的评分；`players stints` 补切新比赛；`players test` 按登记的方法检验扫描的记录，`players totals` 检验大小球那条；`players versions` 按登记的方法比较之前三条规则和它们加入球员模型的版本。
 - 并进之前的规则（`scan --with-players`，`withplayers.py`）：第一版的两个基准、总分新模型的走势模型、让分跟 DraftKings 跟的线，各自先往球员模型挪一点，作为并行版本另记，和原规则在同样的比赛上比（`docs/preregistration/with-players.md`）。
 
 **新闻士气**（`morale.py`）：每次例行扫描先读全联盟和 30 支球队的 ESPN 报道和长文（约每天 10 篇），让智谱 glm-5.3-flash（思考始终开、`reasoning_effort` 为 max，JSON 模式）按固定细则逐篇打分：只判断伤病以外的“软”影响，给出受影响球队接下来几场每场净胜分的加减（大多数是 0，大事约 ±1 到 2）。球队指数是最近 7 天的分数按每 3 天减半加起来，同一类只算最大的一篇。打分走 GLM Coding Plan 的接口（`https://open.bigmodel.cn/api/coding/paas/v4`，按套餐额度，不按 token 计费）。key 放在项目数据文件夹的 `glm_key` 文件里（例行扫描脚本从备份目录读它，设成 `NBAPOLY_GLM_API_KEY`；key 绝不能提交进仓库），也可以放在云环境的网络密钥里（网站 `open.bigmodel.cn`，Header `Authorization`，前缀 `Bearer`）；在自己电脑上跑时设环境变量 `NBAPOLY_GLM_API_KEY`。`NBAPOLY_GLM_BASE_URL` 可以换成按量付费的接口 `https://open.bigmodel.cn/api/paas/v4`。连不上或 key 不对时新闻照常收集，接通后再补打分。`--model claude-...` 仍可改用 Claude（要 `pip install -e ".[ai]"` 和 `NBAPOLY_ANTHROPIC_API_KEY`；云环境里不要用 `ANTHROPIC_API_KEY` 这个名字，Claude Code 自己会拿它计费）。也可以 `morale pending` 导出待打分的新闻、在别处打完分用 `morale import` 读回。
@@ -378,6 +381,7 @@ src/nbapoly/
   playermodel.py        球员评分（五人段的岭回归，带技术统计先验）和比赛的净胜分、胜率
   rotation.py           平时分钟，缺阵球员的分钟怎么分给别人
   liveplayers.py        扫描时的球员模型：每场的线、胜率、缺阵影响、期望得分，记录和模拟盘
+  playertotals.py       球员模型的大小球：按它自己的总分记模拟盘，报告、复盘和登记检验
   newsplay.py           伤病新闻：AI 把 ESPN 的伤病说明和报道读成某球员这场打不打，有新消息时先按新闻
   withplayers.py        之前三条规则加入球员模型的并行版本（只记模拟盘）
   morale.py             新闻士气：收集新闻、GLM 打分、球队指数

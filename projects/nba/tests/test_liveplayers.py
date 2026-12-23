@@ -193,6 +193,9 @@ def test_the_section_shows_each_game_and_says_it_is_paper():
     assert "| 太阳 @ 火箭 |" in text and "+5.0" in text
     assert "| Polymarket | DraftKings | 模型 − Polymarket |" in text
     assert "这次新记录 1 场，其中 1 场记了模拟下注" in text
+    # Its records and rule are on spreads and say so; the totals have a part of their own.
+    assert text.index("| 太阳 @ 火箭 |") < text.index("### 让分") < text.index("这次新记录 1 场")
+    assert "让分" in liveplayers.REVIEW_HEADING
     # Priced from our own model, the scan reads no sportsbook: the column goes.
     own = liveplayers.markdown(
         {GAME: (game, view)}, calls, {}, {GAME: 9.5}, {}, T0, ZoneInfo("Asia/Shanghai")

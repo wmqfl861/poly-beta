@@ -8,6 +8,8 @@ import shutil
 import sys
 from pathlib import Path
 
+from . import SAMPLE_ID
+
 log = logging.getLogger(__name__)
 
 
@@ -184,7 +186,9 @@ def cmd_lineups(cfg, args) -> None:
     _print(run_lineups(cfg, within=args.within, until=args.until, poll=args.poll, max_wait=args.max_wait))
 
 
-PREMATCH_STATE = ".prematch_state.json"  # data/ 下：已经跑过赛前那一轮的开球时间（每个开球时段只跑一次）
+PREMATCH_STATE = ".prematch_state.json"  # data/ 下：已经跑过赛前那一轮的开球时间（每个开球时段只跑成一次）
+PREMATCH_TRIES = 3        # 一个时段最多试几次
+PREMATCH_RUN_MIN = 45     # 一轮最多跑这么多分钟；更久的当作中断
 
 
 def prematch_due(upcoming: list[dict], done: set, now, lead: float = 50.0, min_lead: float = 10.0) -> list[str]:
@@ -226,22 +230,37 @@ def cmd_prematch(cfg, args) -> None:
         state = _json.loads(state_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         state = {}
+    from datetime import datetime, timedelta
+
     done = set(state.get("done") or [])
     now = utc_now()
-    due = prematch_due(load_upcoming(data / "upcoming.json"), done, now, lead=args.lead, min_lead=args.min_lead)
+    # 正在跑的时段（另一个进程，一轮可能要几十分钟）先不碰；过了 PREMATCH_RUN_MIN 分钟还没收尾的当它中断了
+    running = {k: t for k, t in (state.get("running") or {}).items()
+               if now - datetime.fromisoformat(t) < timedelta(minutes=PREMATCH_RUN_MIN)}
+    tries = {k: int(n) for k, n in (state.get("tries") or {}).items()}
+    due = prematch_due(load_upcoming(data / "upcoming.json"), done | set(running), now, lead=args.lead,
+                       min_lead=args.min_lead)
     if not due:
         _print({"prematch": "没有进入开球前 %g 分钟的比赛（以 upcoming.json 为准），不运行" % args.lead})
         return
-    # 先记下（即使本轮失败也不在同一时段反复重跑；失败会写进日志，下一个时段照常）
-    from datetime import timedelta
-
     cutoff = (now - timedelta(days=2)).astimezone(timezone.utc).isoformat()
     keep = {k for k in done if k >= cutoff}  # 只留最近两天的记录（ISO 字符串、同为 UTC，可直接比较）
-    state_path.write_text(_json.dumps({"done": sorted(keep | set(due)), "updated": now.isoformat()}, ensure_ascii=False),
-                          encoding="utf-8")
+
+    def remember(finished: set, busy: dict, count: dict) -> None:
+        state_path.write_text(_json.dumps({"done": sorted(keep | finished), "running": busy, "updated": now.isoformat(),
+                                           "tries": {k: n for k, n in count.items() if k >= cutoff}},
+                                          ensure_ascii=False), encoding="utf-8")
+
+    # 跑成功了才算“已跑过”。以前先记再跑，这一轮一失败，这个时段就再也没有开球前的价格了
+    tries.update({k: tries.get(k, 0) + 1 for k in due})
+    remember(set(), {**running, **dict.fromkeys(due, now.isoformat())}, tries)
     _print({"prematch": {"kickoffs": due, "now": now.isoformat()}})
-    cmd_watch(cfg, Namespace(days=args.days, max=args.max, once=True, news_minutes=None,
-                             lineup_wait=args.lineup_wait))
+    ok = cmd_watch(cfg, Namespace(days=args.days, max=args.max, once=True, news_minutes=None,
+                                  lineup_wait=args.lineup_wait))
+    given_up = {k for k in due if tries[k] >= PREMATCH_TRIES}
+    if ok is False and set(due) - given_up:
+        _print({"prematch": "这一轮没有跑成，下次触发再试：" + "，".join(sorted(set(due) - given_up))})
+    remember(set(due) if ok is not False else given_up, running, tries)
 
 
 def watch_interval_minutes(next_kickoff, now=None) -> int:
@@ -256,8 +275,9 @@ def watch_interval_minutes(next_kickoff, now=None) -> int:
     return 15 if hours <= 2 else 60 if hours <= 30 else 180
 
 
-def cmd_watch(cfg, args) -> None:
-    """一直运行：抓新闻（大模型只读新文章）→ 扫描 → 等待 → 再来。只出信号、不下单。"""
+def cmd_watch(cfg, args) -> bool | None:
+    """一直运行：抓新闻（大模型只读新文章）→ 扫描 → 等待 → 再来。只出信号、不下单。
+    once=True 时返回这一轮扫描有没有跑成（赛事列表和订单簿都取到了）。"""
     import time
     from datetime import datetime, timedelta, timezone
 
@@ -268,6 +288,7 @@ def cmd_watch(cfg, args) -> None:
         now = datetime.now(timezone.utc)
         download = last_download is None or now - last_download > timedelta(hours=12)
         next_ko = None
+        ok = False
         try:
             budget = args.news_minutes
             if budget is None:  # 自动：2 小时内有比赛开球时只读 5 分钟新闻，保证扫描准时；否则 12 分钟
@@ -282,6 +303,7 @@ def cmd_watch(cfg, args) -> None:
             if download:
                 last_download = now
             next_ko = res.get("next_kickoff")
+            ok = not ({"gamma", "books"} & set(res.get("errors") or {}))
             _print({"time": now.isoformat(), "news": nres,
                     "scan": {k: res.get(k) for k in ("run_id", "matches", "signals", "report", "next_kickoff",
                                                       "signal_list", "ai_assess", "reference", "errors", "lineups")}})
@@ -292,7 +314,7 @@ def cmd_watch(cfg, args) -> None:
         except Exception:  # noqa: BLE001
             log.exception("watch：本轮失败，下轮再试")
         if args.once:
-            return
+            return ok
         wait = watch_interval_minutes(next_ko)
         log.info("watch：下一场开球 %s，%d 分钟后再跑", next_ko, wait)
         time.sleep(wait * 60)
@@ -412,7 +434,8 @@ def cmd_ledger(cfg, args) -> None:
         hist = eng.load_history(download=False)  # 只读本地数据（CSV + 已缓存的 ESPN 比分）：账本可以每天跑，不重新下载
         out["update"] = ledger.update(eng.store.conn, cfg, hist, offline=args.offline,
                                       max_requests=args.max_requests)
-    rep = ledger.report(eng.store.conn, since=args.since, policy=args.policy)
+    rep = ledger.report(eng.store.conn, since=args.since, policy=args.policy,
+                        sample=None if args.sample == "all" else args.sample)
     if args.json:
         from .research.harness import clean_json
 
@@ -591,6 +614,7 @@ def main(argv=None) -> None:
                     help="先记录新开赛的入场、归档分钟价（--offline 时跳过）并结算，再出报表；不加 = 只出报表")
     sp.add_argument("--since", default=None, help="只看这一天（YYYY-MM-DD，巴黎时间开球日）以后的比赛")
     sp.add_argument("--policy", choices=["last", "first", "confirm2"], default=None, help="只看一种入场口径（默认三种都列）")
+    sp.add_argument("--sample", default=SAMPLE_ID, help=f"只看哪份样本（默认当前的 {SAMPLE_ID}；all = 全部，含改版前的旧记录）")
     sp.add_argument("--json", action="store_true", help="输出 JSON")
     sp.add_argument("--offline", action="store_true", help="不请求 Polymarket：收盘价只用开球前最后一次扫描的中间价")
     sp.add_argument("--max-requests", type=int, default=None, help="本次最多请求多少个份额的价格历史（默认 ledger.max_requests）")

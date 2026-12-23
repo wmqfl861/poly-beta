@@ -34,6 +34,10 @@ GAME_SLUG = re.compile(r"^(?P<sport>[a-z0-9]+)-(?P<a>[a-z0-9]+)-(?P<b>[a-z0-9]+)
 
 
 # ---------------------------------------------------------------- 数据结构
+class PolymarketUnavailable(RuntimeError):
+    """Polymarket 接口读不到。和“读到了、但没有比赛”是两回事。"""
+
+
 @dataclass
 class PolyOutcome:
     label: str
@@ -185,9 +189,13 @@ def _unpack(body: Any) -> tuple[list[dict], str | None]:
 
 def list_events(tag_id: int, *, closed: bool = False, versions: Iterable[str] = ("v1", "v2"),
                 limit: int = 100, max_pages: int = 30) -> list[dict]:
+    """这个标签下的全部事件。每个版本的接口都没能从头读到尾时抛 PolymarketUnavailable：
+    以前读不到就返回空列表，看上去和“今天没有比赛”一样，决策批次漏记了也不会报警。"""
     seen: dict[str, dict] = {}
+    complete, errors = 0, []
     for ver in versions:
         cursor: str | None = None
+        ok = True
         for page in range(max_pages):
             params: dict[str, Any] = {"tag_id": tag_id, "closed": str(closed).lower(), "limit": limit, "version": ver}
             if cursor:
@@ -195,21 +203,30 @@ def list_events(tag_id: int, *, closed: bool = False, versions: Iterable[str] = 
             try:
                 body = get_json(f"{GAMMA}/events/keyset", params=params)
             except Exception as exc:
+                ok = False
+                errors.append(f"{ver}：{exc}")
                 if page == 0:
                     log.warning("events/keyset(%s) 失败：%s；改用 /events 分页", ver, exc)
-                    for ev in _list_events_legacy(tag_id, closed, ver, limit, max_pages):
+                    legacy, ok = _list_events_legacy(tag_id, closed, ver, limit, max_pages)
+                    for ev in legacy:
                         seen[str(ev.get("id"))] = ev
+                else:
+                    log.warning("events/keyset(%s) 读到第 %d 页中断：%s", ver, page + 1, exc)
                 break
             items, cursor = _unpack(body)
             for ev in items:
                 seen[str(ev.get("id"))] = ev
             if not cursor or not items:
                 break
+        complete += ok
+    if not complete:
+        raise PolymarketUnavailable(f"Polymarket 赛事列表读取失败（标签 {tag_id}）：" + "；".join(errors))
     return list(seen.values())
 
 
-def _list_events_legacy(tag_id: int, closed: bool, ver: str, limit: int, max_pages: int) -> list[dict]:
-    out = []
+def _list_events_legacy(tag_id: int, closed: bool, ver: str, limit: int, max_pages: int) -> tuple[list[dict], bool]:
+    """(事件, 是否读到了最后一页)。"""
+    out, ok = [], True
     for page in range(max_pages):
         params = {"tag_id": tag_id, "closed": str(closed).lower(), "limit": limit, "offset": page * limit}
         if ver != "v1":
@@ -218,11 +235,12 @@ def _list_events_legacy(tag_id: int, closed: bool, ver: str, limit: int, max_pag
             items, _ = _unpack(get_json(f"{GAMMA}/events", params=params))
         except Exception as exc:
             log.warning("/events(%s) 失败：%s", ver, exc)
+            ok = False
             break
         out.extend(items)
         if len(items) < limit:
             break
-    return out
+    return out, ok
 
 
 def list_closed_events_recent(tag_id: int, since: pd.Timestamp, limit: int = 100, max_pages: int = 20,

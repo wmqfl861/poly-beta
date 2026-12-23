@@ -104,7 +104,8 @@ def load_matches_live(ctx: Context, league: str, now: pd.Timestamp | None = None
     try:
         r = espn.recent_results(lc["espn_league"], since, now.tz_localize(None), ctx.resolver, ctx.cache_dir)
     except Exception as exc:
-        log.warning("ESPN 最近赛果读取失败（%s）：%s", league, exc)
+        log.error("ESPN 最近赛果读取失败（%s），这次拟合缺最近几天的比赛：%s", league, exc)
+        m.attrs["data_warning"] = f"ESPN 最近赛果读取失败，最近的比赛可能没有计入：{type(exc).__name__}"
         return m
     if r.empty:
         return m
@@ -112,8 +113,10 @@ def load_matches_live(ctx: Context, league: str, now: pd.Timestamp | None = None
     def _known(x) -> bool:
         d0 = pd.Timestamp(x["date"]).normalize()
         return any((x["home"], x["away"], d0 + pd.Timedelta(days=k)) in have for k in (-1, 0, 1))
-    new = r[~r.apply(_known, axis=1)]
-    new = new[new["home"].map(ctx.resolver.is_canonical) & new["away"].map(ctx.resolver.is_canonical)]
+    # 逐行算成普通的 bool 列表：筛完一行不剩时，pandas 3 的 map 会退回字符串类型，& 直接抛 TypeError
+    keep = [not _known(x) and ctx.resolver.is_canonical(x["home"]) and ctx.resolver.is_canonical(x["away"])
+            for _, x in r.iterrows()]
+    new = r[pd.Series(keep, index=r.index, dtype=bool)]
     if new.empty:
         return m
     new = new.drop(columns=["event_id", "kickoff_utc"]).assign(season=ctx.cfg.get("current_season"), source="espn")
@@ -175,6 +178,7 @@ def fit_models(ctx: Context, league: str, ref_date: pd.Timestamp | None = None,
                matches: pd.DataFrame | None = None, save: bool = True,
                use_overrides: bool = True) -> tuple[DCParams, CardModel]:
     m = matches if matches is not None else load_matches_live(ctx, league)
+    data_warning = m.attrs.get("data_warning")
     ref = ref_date or pd.Timestamp.now(tz="Europe/London").tz_localize(None)
     # 只用拟合时已经踢完的比赛：开球时间早于拟合时点 2 小时以上（计划 2.2）
     m = m[pd.to_datetime(m["date"]) <= ref - pd.Timedelta(hours=2)]
@@ -206,6 +210,7 @@ def fit_models(ctx: Context, league: str, ref_date: pd.Timestamp | None = None,
     dc.verified_new_teams = sorted(t for t in priors if t in set(prev_lower) | set(prev_upper))
     done = m.dropna(subset=["hg", "ag"])
     dc.train_cutoff = str(pd.to_datetime(done["date"]).max()) if len(done) else None
+    dc.data_warning = data_warning          # 随预测一起写进影子记录，评估时可以把这些比赛分出来
     cc = ctx.cfg.get("cards", {})
     m_cards = m[m["source"] != "espn"] if "source" in m else m   # ESPN 补的比赛没有红黄牌
     cards = fit_card_model(m_cards, ref, league, team_prior_matches=float(cc.get("team_prior_matches", 30)),

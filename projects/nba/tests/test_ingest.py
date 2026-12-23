@@ -12,6 +12,7 @@ from samples import (
 )
 
 from nbapoly import HttpError, Store, parse_market
+from nbapoly.http import BlockedHost
 from nbapoly.ingest import (
     CLOSE_FINAL,
     CLOSE_SETTLED,
@@ -102,6 +103,28 @@ def test_one_unreadable_summary_does_not_stop_the_rest(store):
     assert len(problems) == 1 and problems[0].startswith("1: ")
     assert pauses == [0.3]
     assert store.team_boxes("401909452") and not store.team_boxes("1")
+
+
+def test_a_summary_that_cannot_be_fetched_is_skipped_and_the_rest_go_on(store):
+    class Flaky(FakeEspn):
+        def summary(self, espn_id):
+            if espn_id == "1":
+                raise HttpError("site.api.espn.com answered HTTP 404", status=404)
+            return super().summary(espn_id)
+
+    espn = Flaky(summaries={"401909460": CELTICS_PISTONS_SUMMARY})
+    recorded, problems = ingest_summaries(espn, store, ["1", "401909460"], sleep=lambda s: None)
+    assert recorded == 1
+    assert len(problems) == 1 and problems[0].startswith("1: ")
+
+
+def test_a_host_the_network_blocks_still_stops_the_summaries(store):
+    class Blocked(FakeEspn):
+        def summary(self, espn_id):
+            raise BlockedHost("site.api.espn.com")
+
+    with pytest.raises(BlockedHost):
+        ingest_summaries(Blocked(), store, ["1"], sleep=lambda s: None)
 
 
 def test_summary_without_a_line_keeps_the_line_on_record(store):

@@ -1,7 +1,7 @@
 {
- "source": "laliga_poly_soccer-import-laliga_20261222.zip（sha256 49b415a352a70800417f424c4bf8006ac3c0315f6bf20f57b22f12c67020cb3e）",
+ "source": "laliga_poly_soccer-import-laliga_20261222.zip（代码最后改于 2026-12-15，规则 s1214）",
  "files": {
-  "config.example.yaml": "e0a6f71f7a4831a13ac85f4016491b27bd86d8c561c4e562d6b5ccf0817b1f68",
+  "config.example.yaml": "76c2489e7d1ff6cf447fdd6b7c9d2345ba0a52e95834fe7f506dd84c0213f6c3",
   "lpoly/__init__.py": "8c1ede9878b205626f4f4360542842bdab1fb84500ee6f87558e3808c5950e6a",
   "lpoly/absence_study.py": "e2ec4336a4ffc947c2b3f9a21b688ccf3efa1af5acc5937767db8ec89a830161",
   "lpoly/backtest.py": "8977d98e429e7c817dc3fb033dbd5cda511be5981237aaac716cda3617acc11f",
@@ -9,7 +9,7 @@
   "lpoly/betting/decide.py": "bb017f4ddfad86d7c545ccaccc3ed77c31f03ed4ef8d5570381f3520f2d21ed9",
   "lpoly/betting/kelly.py": "44443edead7c77894329021f5adcfab6e332e220ec4c46b140f0190d998093e3",
   "lpoly/betting/review.py": "b951c637453e99521cd29b00c93dca46b6f4b35c357ad7fe09d8056e4cff70a1",
-  "lpoly/config.py": "338abcf3934a2e240e57bb533aa3964112d8ac5a728d67e51a3bc9ce39817adc",
+  "lpoly/config.py": "8123638e72e612f18329325f19dc86b9f1d06ba608848aeff2aa5619020f2e6a",
   "lpoly/data/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "lpoly/data/apifootball.py": "63ccf3ae6949df2794ea91ee21a5f76ee97cf38d68370c34ccb4622253a52228",
   "lpoly/data/espn.py": "4847a6cf94914b892c069e7af66c17471006336177fb3de837399e0216161163",
@@ -39,7 +39,7 @@
   "lpoly/news/llm.py": "7131afbb0d516c63eba71f27203a663e06e55eee936bc1ed3a58e11c8d8ed688",
   "lpoly/news/sources.py": "e81072fe957c4dab9897994433236eef3166fb50b3a4eadcc4d3dc37571c3118",
   "lpoly/news/structured.py": "09bde4dcff303de19d4cab84870f4cc8360af02ab0486187d6f4fb0b0671defc",
-  "lpoly/pipeline.py": "018badaf81b0856c00080324c22248639e76cf4ee0314a49005ed267576d6bab",
+  "lpoly/pipeline.py": "9212d5ef6c242799de40fa0887e9867790004522cf5cb779782256a80bb1ea1c",
   "lpoly/poly/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "lpoly/poly/clob.py": "a9475780e51e795088bec9204031b7de6a0a93d63d5dba3d9d867b2c0d1b2799",
   "lpoly/poly/fees.py": "60c0ced26f139c2df6c3aa6707fef3e94eb8eebec6f21fe2db9fa8039eb27032",
@@ -55,7 +55,7 @@
   "lpoly/util/io.py": "96f50439a249546b57243500553dba56687c6256869c153685abd8a381d39fc9",
   "lpoly/util/robots.py": "73bc8bab3bddfd79ba4a5ac8d4bc5f2a88fa541a7e500d858a84a8b54aae6c1f",
   "lpoly/util/text.py": "ba53588ce3836d04ce51b5e9ffc4b45212a6cbf634778fc0b51ada42449d9b14",
-  "main.py": "1022fb3fbf33b8529b0cf8008a66541971f84256135eb1a4bef354eab3014fb7",
+  "main.py": "4d203869c1e932f30aba91ba69f14085cbef11bb0362078c86578af4ed06e0ef",
   "team_aliases.yaml": "2c52ea58c51b69dcddc7dca239a9c17c68f2ca99269041de3fb7442b32f35f28"
  }
 }

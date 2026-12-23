@@ -142,6 +142,7 @@ def _odds_cache(tmp_path, kickoff: str) -> None:
 
 def test_missing_reference_is_visible(tmp_path, monkeypatch):
     cfg = load_config(None)
+    cfg["model"]["residual"]["required"] = False  # 测试里没有训练好的修正层，只用统计核心
     cfg["data_dir"] = str(tmp_path)
     cfg["leagues"] = ["F1"]
     cfg["odds_api"]["key"] = "fake-key"  # 有 key 也不请求：scan --offline 只用缓存
@@ -214,6 +215,7 @@ class TwoMatchGamma(FakeGamma):
 
 def _two_match_scan(tmp_path, monkeypatch, leagues=("F1",)):
     cfg = load_config(None)
+    cfg["model"]["residual"]["required"] = False  # 测试里没有训练好的修正层，只用统计核心
     cfg["data_dir"] = str(tmp_path)
     cfg["leagues"] = list(leagues)
     monkeypatch.setattr(runner, "Espn", NoEspn)

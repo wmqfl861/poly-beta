@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import copy
 import os
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -39,8 +40,11 @@ DEFAULTS: dict[str, Any] = {
     },
     "history": {
         # 赛季起始年份；2026 = 2026/27
-        "seasons": [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026],
-        "current_season": 2026,
+        # auto = 按日期算（7 月 1 日起是新赛季）；以前写死 2026，换季后新赛季的比赛会被当成不存在
+        "seasons": "auto",           # 从 first_season 到当前赛季；也可以写成列表
+        "first_season": 2018,
+        "current_season": "auto",
+        "stale_days": 14,            # 赛季进行中，某个级别的最新赛果比这更旧就在报告里提示，并停止记模拟单
     },
     "model": {
         "half_life_days": 240,       # 进球模型（Dixon-Coles）的时间衰减半衰期（天）；2026-12 回测重选
@@ -152,9 +156,12 @@ DEFAULTS: dict[str, Any] = {
         "sides": "first",                   # "first" = 只买盘口第一个代币（是 / 大球 / 第一个队方向）；"both" = 两边都可以
         "kickoff_window_hours": [14, 38],   # 只下离开球 14–38 小时的比赛（对应“开球前约 24 小时”）；null = 不限制
         "min_minutes_to_kickoff": 5,        # 不可关闭的保护（P1-5）：离开球不到这么多分钟（或已开球）一律不下
-        "strategy": "s1208",                # 记在每笔注单上的策略编号，perf --strategy 只看这一版规则的模拟单（本机 config.yaml 里是 s1214）
+        # 记在每笔注单上的策略编号 = 一份样本，perf --strategy 只看这一版。会改变选单或结算的改动就换一个新编号。
+        # s1223（2026-12-23）：在 s1214 的规则上改结算、换季和数据过期的处理；s1208、s1214 的注单不改写、不混算。
+        # 默认值和现行设置一致：以前这里是 s1208 + all，忘了放 config.yaml 时，新单会记到旧样本里、资金也串在一起
+        "strategy": "s1223",
         # P1-1：资金口径。"all" = 所有策略、所有标记的模拟单盈亏加在一起（s1208 的口径）；"strategy" = 只算本版规则自己的盈亏，从 bankroll 起算
-        "bankroll_scope": "all",
+        "bankroll_scope": "strategy",
         "require_anchor": True,       # model_weight < 1 时，没有 Pinnacle 赔率参照的比赛不下注
         "max_spread": 0.10,           # 买卖价差超过它（或单边盘口）不下注：中间价没有参考意义
         # Pinnacle 去水赔率只作参照（The Odds API，每个联赛约 3 credits，和大分歧复核共用 12 小时缓存）。
@@ -213,7 +220,7 @@ DEFAULTS: dict[str, Any] = {
         "key_env": "ODDS_API_KEY",
         "bookmakers": "pinnacle",
         "regions": "eu",
-        "markets": ["h2h", "totals", "spreads"],
+        "markets": ["h2h", "totals"],
         "devig": "power",
     },
     "news": {
@@ -443,6 +450,21 @@ def merge_providers(defaults: list[dict], user: list[dict]) -> list[dict]:
     return [deep_merge(by_name.get(u.get("name"), {}), u) for u in user if isinstance(u, dict)]
 
 
+def season_start_year(today=None) -> int:
+    """今天所在赛季的起始年份：7 月 1 日起算新赛季。"""
+    d = today or date.today()
+    return d.year if d.month >= 7 else d.year - 1
+
+
+def resolve_seasons(cfg: dict, today=None) -> dict:
+    h = cfg["history"]
+    if h.get("current_season") in (None, "auto"):
+        h["current_season"] = season_start_year(today)
+    if h.get("seasons") in (None, "auto"):
+        h["seasons"] = list(range(int(h.get("first_season", 2018)), int(h["current_season"]) + 1))
+    return cfg
+
+
 def load_config(path: str | os.PathLike | None = None) -> dict:
     root = Path.cwd()
     env = find_dotenv(root)
@@ -457,6 +479,7 @@ def load_config(path: str | os.PathLike | None = None) -> dict:
         user_providers = (user.get("llm") or {}).get("providers")
         if user_providers:
             cfg["llm"]["providers"] = merge_providers(DEFAULTS["llm"]["providers"], user_providers)
+    resolve_seasons(cfg)
     for key in ("data_dir", "cache_dir", "models_dir", "reports_dir"):
         Path(cfg["paths"][key]).mkdir(parents=True, exist_ok=True)
     return cfg

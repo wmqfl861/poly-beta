@@ -154,6 +154,7 @@ def test_flag_policy_skip_and_half():
 # ---------------------------------------------------------------- 扫描 + 账本：推荐 vs 影子
 def _scan(tmp_path, monkeypatch, **risk):
     cfg = load_config(None)
+    cfg["model"]["residual"]["required"] = False  # 测试里没有训练好的修正层，只用统计核心
     cfg["data_dir"] = str(tmp_path)
     cfg["leagues"] = ["F1"]
     cfg["risk"].update(risk)

@@ -133,8 +133,9 @@ class LLMRouter:
         if nxt > time.time():
             time.sleep(nxt - time.time())
 
-    def _call(self, p: Provider, messages: list[dict], longer: bool = False) -> str:
-        """longer：上一次输出被截断（最深思考把 max_tokens 用光了），这次把上限翻倍（最多 32768）。"""
+    def _call(self, p: Provider, messages: list[dict], longer: bool = False, timeout: float | None = None) -> str:
+        """longer：上一次输出被截断（最深思考把 max_tokens 用光了），这次把上限翻倍（最多 32768）。
+        timeout：这一次最多等多久（默认 self.timeout）。"""
         headers = {"Content-Type": "application/json"}
         if p.api_key_env:
             headers["Authorization"] = f"Bearer {os.getenv(p.api_key_env, '')}"
@@ -144,7 +145,8 @@ class LLMRouter:
         if p.json_mode:
             payload["response_format"] = {"type": "json_object"}
         self._throttle(p)
-        data = self.transport(p.base_url.rstrip("/") + "/chat/completions", headers, payload, self.timeout)
+        data = self.transport(p.base_url.rstrip("/") + "/chat/completions", headers, payload,
+                              self.timeout if timeout is None else min(timeout, self.timeout))
         return data["choices"][0]["message"]["content"]
 
     def call_json(self, messages: list[dict], parse, key: str) -> tuple[object | None, str | None]:
@@ -191,10 +193,12 @@ class LLMRouter:
         t_end = None if deadline_s is None else time.time() + deadline_s
         bad_output = 0
         for attempt in range(attempts):
-            if t_end is not None and time.time() >= t_end:
+            # 每次请求只等剩下的时间：以前每次都等满 self.timeout，600 秒的总时限最长会拖到近 1200 秒
+            left = None if t_end is None else t_end - time.time()
+            if left is not None and left <= 0:
                 break
             try:
-                parsed = parse(self._call(p, messages, longer=bad_output > 0))
+                parsed = parse(self._call(p, messages, longer=bad_output > 0, timeout=left))
             except Exception:  # noqa: BLE001
                 if attempt < attempts - 1:
                     time.sleep(5.0)

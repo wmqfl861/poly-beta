@@ -1,8 +1,8 @@
 # 本机配置（未写的项使用 blpoly/config.py 默认值；key 在 .env）
 bankroll_usd: 1000
 leagues: [BL1, BL2]
-season: 2026
-history_seasons: [2022, 2023, 2024, 2025, 2026]
+season: auto                 # 当前赛季起始年；auto = 按日期算，7 月 1 日起是新赛季
+history_seasons: auto        # 当前赛季和之前四个赛季；也可以写成列表
 
 llm:
   provider: zhipu

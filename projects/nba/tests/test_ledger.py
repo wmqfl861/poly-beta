@@ -1,14 +1,18 @@
 """The ledger: every paper bet on record, settled, in one table, and every record as CSV."""
 
 import csv
-from datetime import datetime, timezone
+import json
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+from records import fill
 from test_cli import rockets_win_by, run_with, scan_inputs
 
 from nbapoly import Store
 from nbapoly.ledger import CSV_COLUMNS, Line, lines
+from nbapoly.liveplayers import RULE as PLAYERS_RULE
 from nbapoly.ownmodel import SPREAD_RULE, TOTAL_RULE
+from nbapoly.playertotals import RULE as PLAYERS_TOTAL_RULE
 from nbapoly.review import SettledBet
 from nbapoly.store import LoggedBet
 
@@ -80,6 +84,28 @@ def test_the_ledger_settles_every_rules_bets_and_keeps_every_record(tmp_path, mo
     assert float(by_rule[TOTAL_RULE]["盈亏"]) == round(profit, 2)
 
 
+def test_the_player_models_spreads_and_totals_are_two_rules_in_the_ledger(tmp_path):
+    db = tmp_path / "nbapoly.sqlite"
+    with Store(db) as store:
+        fill(store)  # made up: 24 games, the last day's 3 not played
+        spreads = store.totals_b_calls(PLAYERS_RULE)
+        totals = store.totals_b_calls(PLAYERS_TOTAL_RULE)
+        found = [line for line in lines(store) if line.rule == PLAYERS_TOTAL_RULE]
+    bets = [row for row in totals.values() if row["token_id"]]
+    assert len(found) == len(totals) == 24 and 0 < len(bets) < 24
+    # A total settles on the points of both sides: an over wins above its line.
+    for line in found:
+        if line.bet is None or line.score is None:
+            continue
+        side, number = line.bet.label.rsplit(" ", 1)
+        over = sum(line.score) > float(number)
+        assert line.result == ("赢" if over == (side == "全场大") else "输")
+    status, text = run_with(["ledger", "--db", str(db)])
+    assert status == 0
+    assert f"| 球员模型·总分 | 在记 | 24 | {len(bets)} |" in text
+    assert f"| 球员模型·让分 | 在记 | {len(spreads)} |" in text
+
+
 def test_a_push_gives_the_stake_back_and_an_unplayed_game_is_unsettled():
     at = datetime(2026, 12, 6, 8, tzinfo=timezone.utc)
     bet = LoggedBet(
@@ -106,6 +132,34 @@ def test_a_push_gives_the_stake_back_and_an_unplayed_game_is_unsettled():
     )
     assert (won.result, won.profit) == ("赢", 10.0)
     assert Line("own-spread", bet.game, at, None).result == ""
+
+
+def test_a_postponed_game_is_settled_by_the_day_it_was_played(tmp_path):
+    """Polymarket keeps a postponed game's markets open and settles them on the new day."""
+    with Store(tmp_path / "db.sqlite") as store:
+        slug = fill(store)[0]
+        before = [line for line in lines(store) if line.game == slug and line.settled]
+        assert before and all(line.score for line in before)
+        away, home = slug.split("-")[1:3]
+        moved = timedelta(days=1)
+        row = store._db.execute(
+            "SELECT espn_id, start FROM games WHERE away = ? AND home = ?", (away, home)
+        ).fetchone()
+        new = datetime.fromisoformat(row[1]) + moved
+        stamp = new.isoformat(timespec="seconds")
+        store._db.execute("UPDATE games SET start = ? WHERE espn_id = ?", (stamp, row[0]))
+        for name, raw in store._db.execute(
+            "SELECT slug, raw FROM markets WHERE game = ?", (slug,)
+        ).fetchall():
+            market = {**json.loads(raw), "gameStartTime": f"{new:%Y-%m-%d %H:%M:%S}+00"}
+            store._db.execute(
+                "UPDATE markets SET start = ?, raw = ? WHERE slug = ?",
+                (stamp, json.dumps(market), name),
+            )
+        after = [line for line in lines(store) if line.game == slug and line.settled]
+    assert [(line.score, line.result, line.profit) for line in after] == [
+        (line.score, line.result, line.profit) for line in before
+    ]
 
 
 def test_an_empty_database_says_there_is_nothing_yet(tmp_path):

@@ -6,8 +6,7 @@ import re
 import unicodedata
 
 _CLUB_TOKENS = {
-    "ac", "as", "us", "ss", "ssc", "fc", "acf", "uc", "sc", "calcio", "cfc", "bc", "1907", "1909",
-    "1913", "1919", "1912", "1929", "1936", "1898", "1911", "2018", "hellas", "delfino", "virtus",
+    "ac", "as", "us", "ss", "ssc", "fc", "acf", "uc", "sc", "calcio", "cfc", "bc", "hellas", "delfino", "virtus",
 }
 
 
@@ -17,9 +16,13 @@ def normalize(name: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
+_YEAR = re.compile(r"(18|19|20)\d\d")
+
+
 def club_key(name: str) -> str:
-    """'US Sassuolo Calcio' → 'sassuolo'，'Hellas Verona FC' → 'verona'。"""
-    toks = [t for t in normalize(name).split() if t not in _CLUB_TOKENS]
+    """'US Sassuolo Calcio' → 'sassuolo'，'Hellas Verona FC' → 'verona'，'Carrarese Calcio 1908' → 'carrarese'
+    （成立年份一律去掉，不逐个列举）。"""
+    toks = [t for t in normalize(name).split() if t not in _CLUB_TOKENS and not _YEAR.fullmatch(t)]
     return " ".join(toks) or normalize(name)
 
 
