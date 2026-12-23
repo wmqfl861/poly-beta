@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+
+from .contracts import Contract
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS scans(
@@ -17,7 +20,7 @@ CREATE TABLE IF NOT EXISTS matches(
 CREATE TABLE IF NOT EXISTS contracts(
   yes TEXT PRIMARY KEY, no TEXT NOT NULL, match TEXT NOT NULL, condition TEXT NOT NULL,
   kind TEXT NOT NULL, side TEXT NOT NULL, line REAL, period TEXT NOT NULL, score TEXT,
-  family TEXT NOT NULL, title TEXT NOT NULL, rate REAL NOT NULL, exponent REAL NOT NULL,
+  listed INTEGER NOT NULL, family TEXT NOT NULL, title TEXT NOT NULL, rate REAL NOT NULL, exponent REAL NOT NULL,
   close REAL, close_from TEXT, close_at TEXT, paid REAL, paid_at TEXT);
 CREATE TABLE IF NOT EXISTS anchors(
   scan INTEGER NOT NULL, match TEXT NOT NULL, home REAL, away REAL, rho REAL, miss REAL,
@@ -29,9 +32,9 @@ CREATE TABLE IF NOT EXISTS quotes(
   PRIMARY KEY(yes, version, slot));
 CREATE TABLE IF NOT EXISTS bets(
   id INTEGER PRIMARY KEY, version TEXT NOT NULL, scan INTEGER NOT NULL, match TEXT NOT NULL,
-  yes TEXT NOT NULL, token TEXT NOT NULL, side TEXT NOT NULL, style TEXT NOT NULL,
+  yes TEXT NOT NULL, token TEXT NOT NULL, side TEXT NOT NULL,
   at TEXT NOT NULL, until TEXT, hours REAL NOT NULL, price REAL NOT NULL, shares REAL NOT NULL,
-  cost REAL NOT NULL, fair REAL NOT NULL, error REAL NOT NULL, value REAL NOT NULL, queue REAL NOT NULL,
+  fair REAL NOT NULL, error REAL NOT NULL, value REAL NOT NULL, queue REAL NOT NULL,
   filled REAL, close REAL, paid REAL, state TEXT NOT NULL DEFAULT 'open', settled_at TEXT);
 CREATE INDEX IF NOT EXISTS bets_by_match ON bets(match);
 CREATE INDEX IF NOT EXISTS contracts_by_match ON contracts(match);
@@ -44,6 +47,11 @@ def stamp(moment: datetime) -> str:
 
 def moment(text: str) -> datetime:
     return datetime.fromisoformat(text)
+
+
+def contract_of(row: sqlite3.Row) -> Contract:
+    score = tuple(json.loads(row["score"])) if row["score"] else None
+    return Contract(row["kind"], row["side"], row["line"], row["period"], score, row["listed"])
 
 
 class Store:

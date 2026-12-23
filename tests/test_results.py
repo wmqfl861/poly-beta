@@ -28,19 +28,19 @@ def test_soccer(tmp_path):
         version="v1", scan=1, match="m1", yes="y1", token="y1", at="2026-12-20T10:00:00+00:00", hours=20,
         price=0.40, shares=50, fair=0.5, error=0.01, value=0.45, queue=0,
     )  # fmt: skip
-    store.add("bets", **common, side="yes", style="take", cost=0.41, filled=40, close=0.44, paid=1.0, state="settled")
-    store.add("bets", **common, side="yes", style="make", cost=0.40, filled=50, close=None, paid=0.0, state="settled")
-    store.add("bets", **common, side="yes", style="make", cost=0.40, filled=0, state="unfilled")
+    store.add("bets", **common, side="yes", filled=40, close=0.44, paid=1.0, state="settled")
+    store.add("bets", **common, side="yes", filled=50, close=None, paid=0.0, state="settled")
+    store.add("bets", **common, side="yes", filled=0, state="unfilled")
     store.add(
         "contracts", yes="y1", no="n1", match="m1", condition="c", kind="btts", side="", period="full",
-        family="btts", title="t", rate=0.05, exponent=1, close=0.44, close_at="2026-12-22T09:00:00+00:00",
+        listed=0, family="btts", title="t", rate=0.05, exponent=1, close=0.44, close_at="2026-12-22T09:00:00+00:00",
     )  # fmt: skip
     store.change("UPDATE bets SET settled_at='2026-12-21T09:00:00+00:00'")
     store.save()
     store.close()
     bets, views, unusable = read("soccer", path)
-    assert [(b.rule, b.stake, b.close) for b in bets] == [("v1 吃单", pytest.approx(16.4), 0.44), ("v1 挂单", 20, None)]
-    assert bets[0].profit == pytest.approx(40 - 16.4) and bets[1].profit == pytest.approx(-20)
+    assert [(b.rule, b.stake, b.close) for b in bets] == [("v1", 16, 0.44), ("v1", 20, None)]
+    assert bets[0].profit == pytest.approx(40 - 16) and bets[1].profit == pytest.approx(-20)
     assert bets[0].when == "2026-12-22T09:00:00+00:00" and (views, unusable) == ([], 0)
 
 

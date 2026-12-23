@@ -119,7 +119,7 @@ poly france watch --once               # 法国：update、fit、news、scan、w
 | germany | `blpoly/paper.py` 的 `RULESET` | 3 |
 | italy | 账本里的规则名 | RULE_GEN v2 |
 | france | `ligue_poly.SAMPLE_ID`，每一行信号和账本都带着 | 2026-12-23 |
-| soccer | `polysoccer.VERSION`，每次扫描、每个报价和每笔注单都带着 | anchor-1 |
+| soccer | `polysoccer.VERSION`，每次扫描、每个报价和每笔注单都带着 | anchor-2 |
 
 每份旧样本到哪个版本为止、为什么换，记在 `docs/samples.md`。
 
@@ -177,6 +177,6 @@ poly test nba -j 1   # 一个接一个，边跑边显示
 
 ## 还没完成的部分
 
-- **搬过来跑**：正在跑的模拟盘都还在原来的地方（NBA 在 nba-poly，旧的五个足球在各自的聊天里）。换不换、怎么换、怎么退回去写在 `docs/moving.md`。
-- **真实接口**：足球新程序是用存下来的真实比赛和模拟数据开发的，还没连过真的 Polymarket。
+- **搬过来跑**：NBA 的模拟盘 2026-12-23 已经换到这个仓库的代码；旧的五个足球还在各自的聊天里。换不换、怎么换、怎么退回去写在 `docs/moving.md`。
+- **足球新程序**：在真实的 Polymarket 上试读过，也用 60 天的历史检验过，还没有正式记过单。
 - **赔率检验**：开发环境读不到 football-data.co.uk，用收盘赔率比较足球模型的那部分没有做。

@@ -139,10 +139,9 @@ def _soccer(path: Path) -> Iterator[Bet | View | None]:
         path,
         "SELECT b.*, c.close_at FROM bets b JOIN contracts c ON c.yes=b.yes WHERE b.state='settled'",
     ):
-        rule = f"{r['version']} {'吃单' if r['style'] == 'take' else '挂单'}"
-        spent = r["filled"] * r["cost"]
+        spent = r["filled"] * r["price"]
         known = max(r["settled_at"] or "", r["close_at"] or "")
-        yield _bet(rule, r["match"], r["cost"], spent, r["filled"] * r["paid"] - spent, r["close"], known)
+        yield _bet(r["version"], r["match"], r["price"], spent, r["filled"] * r["paid"] - spent, r["close"], known)
 
 
 def _england(path: Path) -> Iterator[Bet | View | None]:

@@ -51,7 +51,6 @@ class Seen:
     matches: int = 0
     priced: int = 0
     quotes: int = 0
-    takes: int = 0
     bids: int = 0
     withdrawn: int = 0
     skipped: Counter = field(default_factory=Counter)
@@ -119,6 +118,9 @@ def scan(
             miss=float(abs(fitted.misses).max()), markets=len(fitted.misses),
         )  # fmt: skip
         hours = (match.kickoff - now).total_seconds() / 3600
+        for item in match.listings:
+            if item.contract.anchors:  # the closes of the others are held against theirs
+                record_contract(store, match, item)
         priced = set()
         for quote in rules.quotes(match, books, fitted):
             priced.add(quote.listing.yes)
@@ -132,7 +134,7 @@ def scan(
     keys = {m.key for m in coming}
     for row in store.rows(
         "SELECT DISTINCT b.match, m.league FROM bets b JOIN matches m ON m.key=b.match"
-        " WHERE b.style='make' AND b.until IS NULL"
+        " WHERE b.until IS NULL"
     ):
         if row["match"] not in keys and row["league"] in complete:
             _withdraw(store, row["match"], now, seen)
@@ -171,12 +173,12 @@ def record_contract(store: Store, match: Match, item: Listing) -> None:
         (match.key, match.league, match.home, match.away, stamp(match.kickoff)),
     )
     store.change(
-        "INSERT OR IGNORE INTO contracts(yes, no, match, condition, kind, side, line, period, score, family,"
-        " title, rate, exponent) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT OR IGNORE INTO contracts(yes, no, match, condition, kind, side, line, period, score, listed,"
+        " family, title, rate, exponent) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             item.yes, item.no, match.key, item.condition, contract.kind, contract.side, contract.line,
-            contract.period, json.dumps(contract.score) if contract.score else None, contract.family,
-            item.title, item.fee.rate, item.fee.exponent,
+            contract.period, json.dumps(contract.score) if contract.score else None, contract.listed,
+            contract.family, item.title, item.fee.rate, item.fee.exponent,
         ),
     )  # fmt: skip
 
@@ -205,13 +207,13 @@ def _record_quote(
 
 
 def _standing(store: Store, match: str) -> list[sqlite3.Row]:
-    return store.rows("SELECT * FROM bets WHERE match=? AND style='make' AND until IS NULL", (match,))
+    return store.rows("SELECT * FROM bets WHERE match=? AND until IS NULL", (match,))
 
 
 def _withdraw(store: Store, match: str, now: datetime, seen: Seen, yes: str | None = None) -> None:
     more, values = (" AND yes=?", (yes,)) if yes else ("", ())
     seen.withdrawn += store.change(
-        f"UPDATE bets SET until=? WHERE match=? AND style='make' AND until IS NULL{more}",
+        f"UPDATE bets SET until=? WHERE match=? AND until IS NULL{more}",
         (stamp(now), match, *values),
     )
 
@@ -223,14 +225,12 @@ def _bet(
     asks for another price or for none."""
     token = quote.listing.yes
     past = store.rows("SELECT * FROM bets WHERE yes=? AND version=?", (token, VERSION))
-    if any(row["style"] == "take" for row in past):
-        return
     standing = next((row for row in past if row["until"] is None), None)
     bet = rules.decide(quote, hours)
     if (
         bet is not None
         and standing is not None
-        and (bet.style, bet.side) == ("make", standing["side"])
+        and bet.side == standing["side"]
         and abs(bet.price - standing["price"]) < 1e-9
     ):
         return
@@ -245,17 +245,14 @@ def _bet(
     listing = quote.listing
     store.add(
         "bets", version=VERSION, scan=number, match=match.key, yes=token,
-        token=listing.yes if bet.side == "yes" else listing.no, side=bet.side, style=bet.style,
-        at=stamp(now), hours=hours, price=bet.price, shares=bet.shares, cost=bet.cost,
+        token=listing.yes if bet.side == "yes" else listing.no, side=bet.side,
+        at=stamp(now), hours=hours, price=bet.price, shares=bet.shares,
         fair=quote.fair if bet.side == "yes" else 1 - quote.fair, error=quote.error, value=bet.value,
-        queue=bet.queue, filled=bet.shares if bet.style == "take" else None,
+        queue=bet.queue,
     )  # fmt: skip
-    if bet.style == "take":
-        seen.takes += 1
-    else:
-        seen.bids += 1
+    seen.bids += 1
     seen.lines.append(
-        f"{'吃单' if bet.style == 'take' else '挂单'} {LEAGUES[match.league]} {match.home} – {match.away}｜"
+        f"{LEAGUES[match.league]} {match.home} – {match.away}｜"
         f"{listing.title}｜{'是' if bet.side == 'yes' else '否'} {bet.price:.3f}，"
         f"算出来值 {bet.value:.3f}，{bet.shares:.0f} 份"
     )

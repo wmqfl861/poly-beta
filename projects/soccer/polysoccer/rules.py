@@ -2,6 +2,8 @@
 
 Fixed on 2026-12-23, before the first record was made, and reported under
 ``polysoccer.VERSION``. Changing a number here means a new version and an empty sample.
+The numbers come from ``poly soccer study`` on the 865 matches of 2026-10-22 to 12-22: the
+first two thirds were used to pick them, the last third to see whether they hold.
 """
 
 from __future__ import annotations
@@ -10,9 +12,9 @@ import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from polybeta.core import Book, Fee, Fill
+from polybeta.core import Book
 
-from .contracts import Listing, Match
+from .contracts import RESULTS, Listing, Match
 from .model import Fit, fit
 
 HOURS = (0.25, 36.0)
@@ -26,24 +28,30 @@ WORST_MISS = 0.03
 """Main markets that no single score distribution fits within three cents are being
 updated one after the other, or misread: nothing is priced from them."""
 
-TRUST = 0.35
+TRUST = 0.45
 """How far the price is expected to come round to the fitted one; the rest of the gap is the
-thin market's own knowledge. A guess between two readings of the 28 German matches recorded
-before (team totals and both teams to score). From the first quote to kickoff the price made
-up 52% of the gap, give or take 22, but that counts whatever was off in the first quote as
-the model's doing. From the second quote on, half a day later as a rule, it was 21%, give or
-take 20, which leaves out what the market had already come round to."""
+thin market's own knowledge. Of the gap at the last look (they are three hours
+apart), the close bore out 46%, give or take 7, for the bids that were hit in the first two
+thirds of the matches, and 36%, give or take 13, in the last third. It is less close to
+kickoff, but on gaps this small that makes less than a tenth of a cent."""
 
-TAKE_EDGE = 0.01
-"""What must be left after the fee, per share, to take an offer."""
-MAKE_EDGE = 0.02
-"""What must be left to rest a bid: more, since bids are hit when the news is bad."""
-SIGNAL = 1.0
-"""The gap must be at least this many standard errors."""
+MAKE_EDGE = 0.01
+"""How far below its worth a share is bid for: about a third of it goes to sellers who know
+better. A cent is one step of the price. Half as much again made each bid that was hit
+worth a third more, but there were half as many."""
+FAR = 0.04
+"""A gap that no book with both sides has been seen to have (3.2 cents was the widest of 448,
+2026-12-23): the contract is misread, or somebody knows something."""
+
+# Offers are not taken. Where the fitted price promised a cent or more after the fee, the
+# close bore out 1.4 cents before the fee, and the fee is 0.9: nothing was left in the last third.
+
+UNTRIED = ("score",)
+"""Families that are priced and recorded but not bet on: the study leaves exact scores out."""
 PRICES = (0.05, 0.95)
 MAX_SPREAD = 0.12
 STAKE = 20.0
-"""USDC per bet, fee included; the same for every bet, so that each counts the same."""
+"""USDC per bet; the same for every bet, so that each counts the same."""
 BIDS_END = 1.25
 """Hours before kickoff at which resting bids run out: line-ups come out after. The bids
 are orders with an end time, so no scan has to come by at that moment."""
@@ -62,20 +70,21 @@ class Quote:
 
 @dataclass(frozen=True)
 class Bet:
+    """A resting bid. Whoever sells to it pays the fee."""
+
     quote: Quote
     side: str
     """``yes`` or ``no``."""
-    style: str
-    """``take`` or ``make``."""
     price: float
-    """The highest price paid, or the bid."""
     shares: float
-    cost: float
-    """Per share, fee included."""
     value: float
     """What a share is taken to be worth."""
-    queue: float = 0.0
+    queue: float
     """Shares already bid at the same price."""
+
+
+def bets_on(family: str) -> bool:
+    return family not in UNTRIED
 
 
 def runs_out(at: datetime, hours: float) -> datetime:
@@ -94,10 +103,9 @@ def anchor(match: Match, books: dict[str, Book]) -> Fit | str:
             contracts.append(item.contract)
             mids.append(book.mid)
             spreads.append(book.spread)
-    results = {(c.kind, c.side) for c in contracts if c.kind != "over"}
-    if len(results) < 3:
+    if len({(c.kind, c.side) for c in contracts if c.kind in RESULTS}) < 3:
         return "胜平负报价不全"
-    if len(contracts) - len(results) < MIN_TOTALS:
+    if sum(c.kind == "over" for c in contracts) < MIN_TOTALS:
         return "大小球报价不够"
     fitted = fit(contracts, mids, spreads)
     if abs(fitted.misses).max() > WORST_MISS:
@@ -117,47 +125,23 @@ def quotes(match: Match, books: dict[str, Book], fitted: Fit) -> list[Quote]:
     ]
 
 
-def _highest(value: float, fee: Fee, tick: float) -> float:
-    """The highest price on the tick that leaves TAKE_EDGE after the fee."""
-    price = math.floor((value - TAKE_EDGE) / tick + 1e-9) * tick
-    while price > 0 and value - fee.cost(price) < TAKE_EDGE - 1e-12:
-        price -= tick
-    return round(price, 6)
-
-
-def _sides(quote: Quote) -> list[tuple[str, Book, float, float]]:
-    """(side, its book, fitted price, middle price) of both sides."""
-    middle = quote.yes.mid
-    if middle is None:
-        return []
-    return [
-        ("yes", quote.yes, quote.fair, middle),
-        ("no", quote.no, 1.0 - quote.fair, 1.0 - middle),
-    ]
-
-
 def decide(quote: Quote, hours: float) -> Bet | None:
-    """The bet on this contract now, if any. Never both sides, and an offer that can be
-    taken comes before a bid that may wait for nothing."""
-    spread = quote.yes.spread
-    if spread is None or spread > MAX_SPREAD + 1e-9:
+    """The bid on this contract now, if any, on the side that the fitted price favours."""
+    middle, spread = quote.yes.mid, quote.yes.spread
+    if middle is None or spread is None or spread > MAX_SPREAD + 1e-9 or hours <= BIDS_END:
         return None
-    for side, book, fair, middle in _sides(quote):
-        gap = fair - middle
-        if gap < SIGNAL * quote.error:
-            continue
-        value = middle + TRUST * gap
-        limit = min(_highest(value, quote.listing.fee, book.tick), PRICES[1])
-        if book.ask is not None and PRICES[0] <= book.ask <= limit + 1e-9:
-            fill: Fill = book.buy(usd=STAKE, limit=limit, fee=quote.listing.fee)
-            if fill.shares >= book.min_size and fill.worst is not None:
-                return Bet(quote, side, "take", fill.worst, fill.shares, fill.cost, value)
-        if hours <= BIDS_END or book.bid is None or book.ask is None:
-            continue
-        best = min(value - MAKE_EDGE, book.ask - book.tick, book.bid + book.tick)
-        bid = round(math.floor(best / book.tick + 1e-9) * book.tick, 6)
-        # Behind the best bid it would only be reached by a crash.
-        if bid >= book.bid - 1e-9 and PRICES[0] <= bid <= PRICES[1]:
-            shares = max(STAKE / bid, book.min_size)
-            return Bet(quote, side, "make", bid, shares, bid, value, book.bid_size_at(bid))
-    return None
+    if not bets_on(quote.listing.contract.family):
+        return None
+    gap = quote.fair - middle
+    if abs(gap) > FAR:
+        return None
+    side, book = ("yes", quote.yes) if gap >= 0 else ("no", quote.no)
+    if book.mid is None or book.bid is None or book.ask is None:
+        return None
+    value = book.mid + TRUST * abs(gap)
+    best = min(value - MAKE_EDGE, book.ask - book.tick, book.bid + book.tick)
+    bid = round(math.floor(best / book.tick + 1e-9) * book.tick, 6)
+    # Behind the best bid it would only be reached by a crash.
+    if bid < book.bid - 1e-9 or not PRICES[0] <= bid <= PRICES[1]:
+        return None
+    return Bet(quote, side, bid, max(STAKE / bid, book.min_size), value, book.bid_size_at(bid))

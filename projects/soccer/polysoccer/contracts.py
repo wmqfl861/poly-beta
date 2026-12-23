@@ -37,6 +37,12 @@ TITLE, SIDE, LINE = "标题和类型对不上", "主客对不上", "不是半球
 _NUMBER = r"([+-]?\d+(?:\.\d+)?)"
 
 
+RESULTS = ("win", "draw")
+MAIN = (*RESULTS, "over", "btts")
+"""The families of the main markets, which a match is fitted to. Both teams to score is traded
+as much as the totals, and where the fit without it disagreed the price did not come round."""
+
+
 @dataclass(frozen=True)
 class Contract:
     """What the yes side pays for, on the score of the whole match or of the first half.
@@ -56,7 +62,7 @@ class Contract:
     @property
     def anchors(self) -> bool:
         """Whether it is one of the main markets the match is fitted to."""
-        return self.period == "full" and self.kind in ("win", "draw", "over")
+        return self.family in MAIN
 
     @property
     def family(self) -> str:
