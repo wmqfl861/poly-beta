@@ -137,6 +137,37 @@ def test_ledger_close_price_fallback(tmp_path):
     assert pts == 4
 
 
+def test_ledger_settles_a_match_played_a_day_late(tmp_path):
+    """开球当天没踢成、第二天补踢：以前按日期对不上，永远不结算。"""
+    st = Store(tmp_path / "db.sqlite")
+    _scans(st)
+    late = _hist().assign(date=[pd.Timestamp("2026-12-13")])
+    ledger.update(st.conn, _cfg(tmp_path), late, offline=True, now=NOW)
+    r = pd.read_sql("SELECT * FROM ledger WHERE policy='last' AND token_id='A'", st.conn).iloc[0]
+    assert r.won == 1 and (r.hg, r.ag) == (2, 1)
+
+
+def test_ledger_without_result_pays_what_polymarket_paid(tmp_path):
+    """比赛取消：Polymarket 按 50-50 结算，每份 0.5。没结算就继续等，太早也不去问。"""
+    st = Store(tmp_path / "db.sqlite")
+    _scans(st)
+    cfg, asked = _cfg(tmp_path), []
+
+    def payouts(tokens):
+        asked.append(sorted(set(tokens)))
+        return {"A": 0.5}
+
+    fake = FakeHistory({})
+    ledger.update(st.conn, cfg, pd.DataFrame(), client=fake, now=KICK + timedelta(hours=5), payouts=payouts)
+    assert asked == []
+    out = ledger.update(st.conn, cfg, pd.DataFrame(), client=fake, now=KICK + timedelta(hours=60), payouts=payouts)
+    assert asked == [["A", "B", "C"]] and out["settle"]["by_polymarket"] == 3      # A 在三种口径里各一行
+    led = pd.read_sql("SELECT * FROM ledger", st.conn).set_index(["policy", "token_id"])
+    a = led.loc[("last", "A")]
+    assert a.pnl_flat == pytest.approx(0.5 / a.eff_price - 1) and a.settled_at and pd.isna(a.hg)
+    assert pd.isna(led.loc[("last", "C")].settled_at)
+
+
 def test_flag_policy_overlay_views(tmp_path):
     st = Store(tmp_path / "db.sqlite")
     rows = [("F1:2026-12-12:Lyon-Nice", "F1", "Lyon", "Nice", True), ("F2:2026-12-12:Metz-Reims", "F2", "Metz", "Reims", True),

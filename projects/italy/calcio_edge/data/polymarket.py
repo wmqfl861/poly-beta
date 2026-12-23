@@ -18,6 +18,8 @@ import re
 
 import requests
 
+from polybeta.core import Fee
+
 from ..model.markets import AWAY, HOME, Market
 from ..news.entity import club_key
 
@@ -291,8 +293,8 @@ def parse_market(mkt: dict, home: str, away: str) -> dict | None:
         "question": q,
         "neg_risk": bool(mkt.get("negRisk", False)),
         "tick": float(mkt.get("orderPriceMinTickSize") or 0.01),
-        "fee_rate": _num(_as_dict(mkt.get("feeSchedule")).get("rate")),
-        "fee_exponent": _num(_as_dict(mkt.get("feeSchedule")).get("exponent")),
+        "fee_rate": Fee.of(mkt).rate,          # feesEnabled = False 的盘口是 0；没写费率的按体育类 0.05
+        "fee_exponent": Fee.of(mkt).exponent,
         "min_size": _num(mkt.get("orderMinSize")),
         "yes_bid": bid,
         "yes_ask": ask,

@@ -1,0 +1,186 @@
+"""Reading Polymarket: events, books, prices, trades and resolutions. Reads only.
+
+One rule throughout: "could not read it" is an error, never an empty answer. An empty
+list means that Polymarket has nothing, which is a different thing to act on.
+"""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Iterable, Mapping
+from typing import Any
+
+import requests
+
+from .book import Book
+from .payout import market_payouts
+
+GAMMA = "https://gamma-api.polymarket.com"
+CLOB = "https://clob.polymarket.com"
+DATA = "https://data-api.polymarket.com"
+RETRY = frozenset({429, 500, 502, 503, 504})
+
+
+class Unavailable(RuntimeError):
+    """Polymarket could not be read, or not to the end."""
+
+
+def _chunks(items: list[str], size: int) -> Iterable[list[str]]:
+    for start in range(0, len(items), size):
+        yield items[start : start + size]
+
+
+class Client:
+    def __init__(
+        self,
+        session: Any = None,
+        *,
+        pause: float = 0.1,
+        tries: int = 4,
+        timeout: float = 25.0,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.session = session or requests.Session()
+        self.pause, self.tries, self.timeout, self.sleep = pause, tries, timeout, sleep
+        self._last = 0.0
+
+    def _json(self, url: str, *, params: Any = None, body: Any = None, missing_ok: bool = False) -> Any:
+        problem = ""
+        for attempt in range(self.tries):
+            if attempt:
+                self.sleep(2.0**attempt)
+            wait = self.pause - (time.monotonic() - self._last)
+            if wait > 0:
+                self.sleep(wait)
+            self._last = time.monotonic()
+            try:
+                if body is None:
+                    answer = self.session.get(url, params=params, timeout=self.timeout)
+                else:
+                    answer = self.session.post(url, json=body, timeout=self.timeout)
+            except requests.RequestException as error:
+                problem = type(error).__name__
+                continue
+            if answer.status_code == 404 and missing_ok:
+                return None
+            if answer.status_code in RETRY:
+                problem = f"HTTP {answer.status_code}"
+                continue
+            if answer.status_code != 200:
+                raise Unavailable(f"{url}: HTTP {answer.status_code}")
+            try:
+                return answer.json()
+            except ValueError as error:
+                raise Unavailable(f"{url}: not JSON") from error
+        raise Unavailable(f"{url}: {problem} ({self.tries} times)")
+
+    # ------------------------------------------------------------------ Gamma
+    def sports(self) -> list[dict]:
+        """Every league with its code, series and tags."""
+        return list(self._json(f"{GAMMA}/sports") or [])
+
+    def events(self, *, max_pages: int = 60, **filters: Any) -> list[dict]:
+        """Every event the filters match (``series_id``, ``tag_id``, ``closed`` ...).
+
+        Gamma keeps its old and its new markets apart and answers for one kind at a time,
+        so both are asked; a kind it refuses is fine as long as the other answers in full."""
+        found: dict[str, dict] = {}
+        problems = []
+        complete = 0
+        for version in ("v1", "v2"):
+            params = {**filters, "limit": 100, "version": version}
+            try:
+                for _ in range(max_pages):
+                    page = self._json(f"{GAMMA}/events/keyset", params=params)
+                    items, cursor = self._page(page)
+                    found.update((str(event.get("id")), event) for event in items)
+                    if not cursor or not items:
+                        complete += 1
+                        break
+                    params["after_cursor"] = cursor
+                else:
+                    problems.append(f"{version}: more than {max_pages} pages")
+            except Unavailable as error:
+                problems.append(f"{version}: {error}")
+        if not complete:
+            raise Unavailable("events: " + "; ".join(problems))
+        return list(found.values())
+
+    @staticmethod
+    def _page(page: Any) -> tuple[list[dict], str | None]:
+        if isinstance(page, list):
+            return page, None
+        if not isinstance(page, Mapping):
+            raise Unavailable("events: unknown shape")
+        items = next((page[k] for k in ("events", "data", "items") if isinstance(page.get(k), list)), None)
+        if items is None:
+            raise Unavailable(f"events: unknown shape {sorted(page)[:6]}")
+        cursor = page.get("next_cursor") or page.get("nextCursor") or page.get("after_cursor")
+        return items, cursor or None
+
+    def payouts(self, tokens: Iterable[str]) -> dict[str, float]:
+        """Token to payout, for those whose market is resolved."""
+        wanted = list(dict.fromkeys(str(t) for t in tokens))
+        paid: dict[str, float] = {}
+        for chunk in _chunks(wanted, 20):
+            markets = self._json(
+                f"{GAMMA}/markets", params={"clob_token_ids": chunk, "closed": "true", "limit": 100}
+            )
+            for market in markets or []:
+                paid.update({t: p for t, p in market_payouts(market).items() if t in chunk})
+        return paid
+
+    # ------------------------------------------------------------------- CLOB
+    def books(self, tokens: Iterable[str]) -> dict[str, Book]:
+        """The books that exist; a token without one is left out."""
+        out: dict[str, Book] = {}
+        for chunk in _chunks(list(dict.fromkeys(str(t) for t in tokens)), 500):
+            for raw in self._json(f"{CLOB}/books", body=[{"token_id": t} for t in chunk]) or []:
+                book = Book.parse(raw)
+                out[book.token] = book
+        return out
+
+    # --------------------------------------------------------------- Data API
+    def prices(self, token: str, start: float, end: float) -> list[tuple[int, float]]:
+        """(time, price) of a token between two moments, oldest first."""
+        page = self._json(
+            f"{DATA}/v2/prices-history",
+            params={"token_id": str(token), "start": int(start), "end": int(end)},
+        )
+        rows = page.get("data") if isinstance(page, Mapping) else page
+        if not isinstance(rows, list):
+            raise Unavailable("prices-history: unknown shape")
+        out = []
+        for row in rows:
+            moment, price = row.get("timestamp", row.get("t")), row.get("price", row.get("p"))
+            if moment is not None and price is not None and start <= int(moment) <= end:
+                out.append((int(moment), float(price)))
+        return sorted(out)
+
+    def trades(self, condition: str, since: float, *, max_pages: int = 40) -> list[dict]:
+        """Every trade of a market since a moment: ``time``, ``token``, ``price``, ``size``,
+        ``side``; oldest first. Raises when the pages run out before that moment."""
+        out: list[dict] = []
+        params: dict[str, Any] = {"condition": condition, "limit": 500}
+        for _ in range(max_pages):
+            page = self._json(f"{DATA}/v2/trades", params=params)
+            rows = page.get("data") if isinstance(page, Mapping) else page
+            if not isinstance(rows, list):
+                raise Unavailable("trades: unknown shape")
+            for row in rows:
+                out.append(
+                    {
+                        "time": int(row.get("timestamp") or 0),
+                        "token": str(row.get("token_id") or row.get("asset") or ""),
+                        "price": float(row.get("price") or 0),
+                        "size": float(row.get("size") or 0),
+                        "side": str(row.get("side") or "").upper(),
+                    }
+                )
+            more = (page.get("pagination") or {}) if isinstance(page, Mapping) else {}
+            if not rows or not more.get("has_more") or out[-1]["time"] < since:
+                return sorted((t for t in out if t["time"] >= since), key=lambda t: t["time"])
+            if not more.get("next_cursor"):
+                raise Unavailable("trades: more pages but no cursor")
+            params["cursor"] = more["next_cursor"]
+        raise Unavailable(f"trades: more than {max_pages} pages")

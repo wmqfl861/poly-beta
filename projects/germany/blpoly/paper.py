@@ -189,8 +189,8 @@ def close_quote(r) -> tuple[float, float, float] | None:
 
 def clv_table(d: pd.DataFrame) -> pd.DataFrame:
     """已结算的行现算三个 CLV（不依赖存下来的 clv 列，F1 第 4 步）：
-    - clv_net：收盘中间价 / 含费成本 − 1（现口径；只在收盘报价有效时有值）
-    - clv_gross：收盘中间价 / 入场卖一 − 1（不含成本；用户 12-14 定为第一关看的口径）
+    - clv_net：收盘中间价 / 含费成本 − 1（第一关看的口径；只在收盘报价有效时有值）
+    - clv_gross：收盘中间价 / 入场卖一 − 1（不含成本，只作对照）
     - clv_mid：收盘中间价 − 入场中间价（有 entry_bid 时）"""
     out = []
     for i, r in d.iterrows():
@@ -353,8 +353,8 @@ def clv_line(s: pd.DataFrame) -> str:
     mid = t["clv_mid"].dropna()
     extra = f"；收盘中间价比入场中间价平均变动 {mid.mean() * 100:+.1f} 个百分点（{len(mid)} 注）" if len(mid) else ""
     return (f"CLV（有效收盘价 {n} / {len(s)} 注）：毛 CLV 平均 {fmt(t['clv_gross'].mean())}"
-            f"（第一关看的口径：收盘中间价 / 入场卖一 − 1）；净 CLV 平均 {fmt(t['clv_net'].mean())}、"
-            f"中位数 {fmt(t['clv_net'].median())}（收盘中间价 / 含费成本 − 1）{extra}。")
+            f"（收盘中间价 / 入场卖一 − 1，不含手续费）；净 CLV 平均 {fmt(t['clv_net'].mean())}、"
+            f"中位数 {fmt(t['clv_net'].median())}（收盘中间价 / 含费成本 − 1，第一关看的口径）{extra}。")
 
 
 def summary_lines(path: str | Path, now: pd.Timestamp | None = None) -> list[str]:
@@ -406,7 +406,9 @@ def summary_lines(path: str | Path, now: pd.Timestamp | None = None) -> list[str
 
 
 # ---------------- F16：转正的两道关（用户 12-13 定的规则；口径见审核方案 F16、4.5 的 D1–D3） ----------------
-GATE1_N = 50                       # 第一关：区间内累计 ≥ 50 注，且平均 CLV ≥ 0（用户 12-14 定 D1：看毛 CLV）
+GATE1_N = 50                       # 第一关：区间内累计 ≥ 50 注，且平均净 CLV ≥ 0（12-14 定的是毛 CLV；毛的不含手续费，
+                                   # 为正时照样会亏，2026-12-23 用户放开原来的规则后改看净的，毛的只作对照）
+GATE1_CLOSE = 0.8                  # 至少八成的注有有效收盘价：只剩一小部分有收盘价时，平均值说明不了全部注
 GATE2_N = 200                      # 第二关：累计 ≥ 200 注，收益率 95% 区间下限 > 0，且利润不能全靠 ⚠ 项
 CHECKPOINTS = (200, 300, 400, 600)  # D2 没答复：区间按场聚类、每次都显示，但只在这几个检查点的判定有效（反复看会抬高误判）
 
@@ -429,9 +431,13 @@ def _cluster_ci(vals, cluster, n_boot: int, seed: int) -> tuple[float, float]:
 
 
 def gate_sample(d: pd.DataFrame) -> pd.DataFrame:
-    """两道关看的样本：模型概率在区间内（in_band）、特征模型（model_kind 是 glm 或旧行为空）、已结算。"""
+    """两道关看的样本：现行规则（RULESET）、模型概率在区间内（in_band）、特征模型（model_kind 是 glm 或旧行为空）、已结算。
+    旧规则下的注不算：规则换过，旧注的成绩说明不了现在这套。"""
     if d is None or d.empty:
         return pd.DataFrame(columns=COLS)
+    from . import RULESET
+
+    d = d[pd.to_numeric(d["ruleset"], errors="coerce") == RULESET]
     inb = d["in_band"].astype(str).str.lower() != "false"
     mk = (d["model_kind"].isna() | d["model_kind"].astype(str).str.lower().isin(["glm", "nan", "", "none"])) \
         if "model_kind" in d else True
@@ -462,7 +468,8 @@ def gate_status(d: pd.DataFrame, n_boot: int = 10000, seed: int = 20261214) -> d
                          if (grp == g).any() else float("nan")} for g in REF_GROUPS}
     n = len(s)
     out["gate1"] = {"need": max(0, GATE1_N - n),
-                    "pass": bool(n >= GATE1_N and out["n_clv"] > 0 and out["clv_gross"] >= 0)}
+                    "covered": out["n_clv"] >= GATE1_CLOSE * n,
+                    "pass": bool(n >= GATE1_N and out["n_clv"] >= GATE1_CLOSE * n and out["clv_net"] >= 0)}
     lo = out["roi_ci"][0]
     reached = [c for c in CHECKPOINTS if n >= c]
     out["gate2"] = {"need": max(0, GATE2_N - n), "checkpoint": reached[-1] if reached else None,
@@ -480,7 +487,9 @@ def _ci(t) -> str:
 
 def gate_lines_from(d: pd.DataFrame, n_boot: int = 10000, seed: int = 20261214) -> list[str]:
     g = gate_status(d, n_boot, seed)
-    head = ["", "### 转正两道关（区间内、特征模型、已结算的纸面记录）", ""]
+    from . import RULESET
+
+    head = ["", f"### 转正两道关（现行规则 ruleset {RULESET}、区间内、特征模型、已结算的纸面记录）", ""]
     if g["n"] == 0:
         return head + [f"- 还没有已结算的区间内注。第一关要 {GATE1_N} 注，第二关要 {GATE2_N} 注。"]
     lines = [f"- 样本：{g['n']} 注 / {g['matches']} 场；有效收盘价 {g['n_clv']} 注。",
@@ -490,11 +499,12 @@ def gate_lines_from(d: pd.DataFrame, n_boot: int = 10000, seed: int = 20261214) 
              f"净 CLV（收盘中间价 / 含费成本 − 1）平均 {_pct(g.get('clv_net'))}，区间 {_ci(g.get('clv_net_ci'))}。"]
     g1 = g["gate1"]
     if g1["need"]:
-        lines.append(f"- 第一关（≥ {GATE1_N} 注、平均毛 CLV ≥ 0；用户 12-14 定看毛 CLV）：还差 {g1['need']} 注；"
-                     f"目前平均毛 CLV {_pct(g.get('clv_gross'))}。")
+        lines.append(f"- 第一关（≥ {GATE1_N} 注、{GATE1_CLOSE:.0%} 以上有收盘价、平均净 CLV ≥ 0）：还差 {g1['need']} 注；"
+                     f"目前平均净 CLV {_pct(g.get('clv_net'))}。")
     else:
-        lines.append(f"- 第一关（≥ {GATE1_N} 注、平均毛 CLV ≥ 0；用户 12-14 定看毛 CLV）：按现口径"
-                     f"{'通过' if g1['pass'] else '未通过'}（平均毛 CLV {_pct(g.get('clv_gross'))}；净 CLV {_pct(g.get('clv_net'))} 只作对照）。")
+        why = "" if g1["covered"] else f"只有 {g['n_clv']} / {g['n']} 注有收盘价；"
+        lines.append(f"- 第一关（≥ {GATE1_N} 注、{GATE1_CLOSE:.0%} 以上有收盘价、平均净 CLV ≥ 0）："
+                     f"{'通过' if g1['pass'] else '未通过'}（{why}平均净 CLV {_pct(g.get('clv_net'))}；毛 CLV {_pct(g.get('clv_gross'))} 只作对照）。")
     g2 = g["gate2"]
     cps = " / ".join(str(c) for c in CHECKPOINTS)
     if g2["need"]:

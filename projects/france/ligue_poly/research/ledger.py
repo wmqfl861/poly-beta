@@ -259,8 +259,22 @@ def maker_fill(conn, token_id: str, entry_at, kickoff, price: float | None) -> i
 
 
 # ---------------------------------------------------------------- 3. 结算
-def settle(conn, cfg: dict, history: pd.DataFrame | None, now: datetime | None = None) -> dict:
-    """收盘价（归档的分钟价，否则扫描中间价）、挂单成交代理、赛果与盈亏。已用分钟价结算过的行不再改动。"""
+RESULT_DAYS = 3        # 延到几天之内踢的，还算同一场
+PAYOUT_AFTER_H = 36.0  # 开球这么久还没有赛果，就问 Polymarket 结算了没有
+
+
+def _score_of(res: dict, league: str, day, home, away):
+    """这场比赛的赛果：先看开球那天，再看之后几天（临时改期）。日期对不上以前会永远不结算。"""
+    for k in range(RESULT_DAYS + 1):
+        s = res.get((league, day + pd.Timedelta(days=k), home, away))
+        if s is not None:
+            return s
+    return None
+
+
+def settle(conn, cfg: dict, history: pd.DataFrame | None, now: datetime | None = None, payouts=None) -> dict:
+    """收盘价（归档的分钟价，否则扫描中间价）、挂单成交代理、赛果与盈亏。已用分钟价结算过的行不再改动。
+    payouts(代币列表) → {代币: 每份付多少}：很久没有赛果的，按 Polymarket 自己的结算（取消是 50-50，每份 0.5）。"""
     lc = ledger_cfg(cfg)
     now = now or datetime.now(timezone.utc)
     led = pd.read_sql("SELECT * FROM ledger WHERE settled_at IS NULL OR close_src IS NULL OR close_src != 'pm_1m'", conn)
@@ -278,6 +292,15 @@ def settle(conn, cfg: dict, history: pd.DataFrame | None, now: datetime | None =
         res = {(r.league, r.day, r.home, r.away): (int(r.hg), int(r.ag)) for r in h.itertuples()}
     teams = {k: (h_, a_) for k, h_, a_ in conn.execute(
         "SELECT match_key, MAX(home), MAX(away) FROM predictions GROUP BY match_key").fetchall()}
+    paid = {}
+    if payouts is not None:
+        late = led[led["settled_at"].isna() & (led["kickoff_ts"] < pd.Timestamp(now) - pd.Timedelta(hours=PAYOUT_AFTER_H))]
+        ask = [r.token_id for r in late.itertuples()
+               if _score_of(res, r.league, _paris_day(r.kickoff_ts), *teams.get(r.match_key, (None, None))) is None]
+        try:
+            paid = payouts(ask) if ask else {}
+        except Exception as e:  # noqa: BLE001 — 查不到就下次再结
+            log.warning("查 Polymarket 结算失败（%d 个份额下次再试）：%s", len(ask), e)
     for r in led.itertuples(index=False):
         upd = {}
         c = _archive_close(conn, r.token_id, r.kickoff_ts, float(lc["window_hours"]))
@@ -295,8 +318,13 @@ def settle(conn, cfg: dict, history: pd.DataFrame | None, now: datetime | None =
             upd["clv_eff"] = upd["close_mid"] - float(r.eff_price)
         upd["maker_filled"] = maker_fill(conn, r.token_id, r.entry_at, r.kickoff_ts, r.maker_price)
         home, away = teams.get(r.match_key, (None, None))
-        score = res.get((r.league, _paris_day(r.kickoff_ts), home, away))
-        if score is None:
+        score = _score_of(res, r.league, _paris_day(r.kickoff_ts), home, away)
+        if score is None and r.settled_at is None and str(r.token_id) in paid:
+            flat = paid[str(r.token_id)] / float(r.eff_price) - 1.0
+            upd.update(won=int(flat > 0), pnl_flat=flat, pnl=flat * float(r.stake), settled_at=now.isoformat())
+            stats["settled"] += 1
+            stats["by_polymarket"] = stats.get("by_polymarket", 0) + 1
+        elif score is None:
             stats["no_result"] += 1
         else:
             sel = json.loads(r.selection) if isinstance(r.selection, str) else {}
@@ -313,7 +341,7 @@ def settle(conn, cfg: dict, history: pd.DataFrame | None, now: datetime | None =
 
 
 def update(conn, cfg: dict, history: pd.DataFrame | None, offline: bool = False, client=None,
-           now: datetime | None = None, max_requests: int | None = None) -> dict:
+           now: datetime | None = None, max_requests: int | None = None, payouts=None) -> dict:
     """记录 → 归档（offline 时跳过）→ 结算。calibrate 与 ledger --settle 都调它。"""
     out = {"recorded": record(conn, cfg, now)}
     if offline:
@@ -324,7 +352,11 @@ def update(conn, cfg: dict, history: pd.DataFrame | None, offline: bool = False,
         except Exception as e:  # noqa: BLE001 — 归档失败不影响结算
             log.warning("价格归档失败（结算照常，收盘价用扫描中间价）：%s", e)
             out["archive"] = {"error": str(e)[:200]}
-    out["settle"] = settle(conn, cfg, history, now)
+    if payouts is None and client is None and not offline:
+        from polybeta.core import Client
+
+        payouts = Client().payouts
+    out["settle"] = settle(conn, cfg, history, now, None if offline else payouts)
     return out
 
 

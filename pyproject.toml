@@ -41,7 +41,7 @@ poly = "polybeta.cli:entry"
 [tool.setuptools]
 # 每个项目的包留在 projects/<项目>/ 里原来的位置。
 package-dir = { "polybeta" = "src/polybeta", "nbapoly" = "projects/nba/src/nbapoly" }
-packages = ["polybeta", "nbapoly"]
+packages = ["polybeta", "polybeta.core", "nbapoly"]
 
 # 根目录的 pytest 只跑 poly 自己的测试；各项目的测试用 poly test 跑，每个项目一个进程。
 [tool.pytest.ini_options]

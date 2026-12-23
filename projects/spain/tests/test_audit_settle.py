@@ -192,20 +192,51 @@ def test_settle_follows_rescheduled_kickoff(tmp_path):
     assert "比赛改期" in b["settle_note"] and b["kickoff"] != b["kickoff_actual"]      # 原来的 kickoff 不改
 
 
-def test_settle_voids_after_72h_without_result(tmp_path):
+def _closed(prices):
+    """Gamma 上一个已关闭的市场：tokY、tokN 各付多少。"""
+    return [{"closed": True, "clobTokenIds": '["tokY", "tokN"]', "outcomePrices": json.dumps(prices)}]
+
+
+def test_settle_without_result_waits_for_polymarket(tmp_path):
+    """没踢成的比赛：Polymarket 没结算就一直开着，不作废。"""
     pl = _pl(tmp_path)
     pl._final_score = lambda *a: None
     pl.espn.last_error = None
+    asked = []
+    pl.http.get_json = lambda url, params=None, **kw: asked.append(params) or []
     recent = _bet(pl, status="open", maker=0, hours_ago=10)
     old = _bet(pl, status="open", maker=0, hours_ago=80)
+    pl.settle()
+    rows = {r["id"]: r for r in pl.store.query("SELECT * FROM bets")}
+    assert rows[recent]["status"] == rows[old]["status"] == "open"
+    assert asked == [{"clob_token_ids": "tokY", "closed": "true"}]       # 只问超过 72 小时的那一笔
+
+
+def test_settle_without_result_pays_what_polymarket_paid(tmp_path):
+    """比赛取消，Polymarket 按 50-50 结算：0.60 买的亏 0.10 一股，0.40 买的赚 0.10 一股。"""
+    pl = _pl(tmp_path)
+    pl._final_score = lambda *a: None
+    pl.espn.last_error = None
+    pl.http.get_json = lambda url, params=None, **kw: _closed(["0.5", "0.5"])
+    dear = _bet(pl, status="open", maker=0, hours_ago=80, price=0.60)
+    cheap = _bet(pl, status="open", maker=0, hours_ago=80, price=0.40)
     out = pl.settle()
     rows = {r["id"]: r for r in pl.store.query("SELECT * FROM bets")}
-    assert rows[recent]["status"] == "open"
-    assert rows[old]["status"] == "void" and rows[old]["pnl"] == 0 and out["voided"] == [old]
-    pl.espn.last_error = "ESPN down"                                   # 接口失败时不能当成“没有赛果”去作废
-    again = _bet(pl, status="open", maker=0, hours_ago=90)
+    assert rows[dear]["status"] == "lost" and rows[dear]["pnl"] == pytest.approx(-2.0)
+    assert rows[cheap]["status"] == "won" and rows[cheap]["pnl"] == pytest.approx(2.0)
+    assert out["settled"] == 2 and rows[dear]["hg"] is None and "0.5" in rows[dear]["settle_note"]
+    pl.clob.resolution_price = lambda tok, s, e: 0.5
+    assert pl._check_resolutions() == []                                # 本来就是按它结算的，不算不一致
+
+
+def test_settle_without_result_waits_when_espn_is_down(tmp_path):
+    pl = _pl(tmp_path)
+    pl._final_score = lambda *a: None
+    pl.espn.last_error = "ESPN down"                                    # 接口失败时不能当成“没有赛果”
+    pl.http.get_json = lambda url, params=None, **kw: _closed(["1", "0"])
+    bid = _bet(pl, status="open", maker=0, hours_ago=90)
     pl.settle()
-    assert pl.store.query("SELECT status FROM bets WHERE id=?", (again,))[0]["status"] == "open"
+    assert pl.store.query("SELECT status FROM bets WHERE id=?", (bid,))[0]["status"] == "open"
 
 
 def test_settle_flags_resolution_mismatch(tmp_path):

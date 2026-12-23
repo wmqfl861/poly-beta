@@ -659,7 +659,7 @@ def cmd_perf(cfg, args):
         print(mm.to_string(index=False))
     print("\n命中率要和“盈亏平衡命中率”（平均含费买入价）比，不是和 50% 比；“命中-平衡”± 后为 95% 区间，"
           "区间跨过 0 说明还看不出真假。CLV = 开球前最后价格 − 买入价，正数说明买得比市场最后的看法便宜。"
-          "作废的单（status=cancelled，用 cancel 命令）和无法结算的单（void）不计入任何统计。")
+          "作废的单（status=cancelled，用 cancel 命令）和早先版本记为无法结算的单（void）不计入任何统计。")
 
 
 def cmd_shadow_eval(cfg, args):

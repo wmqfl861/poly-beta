@@ -12,6 +12,7 @@ poly-beta/
 ├── pyproject.toml        一次安装全部依赖，装好后有 poly 命令
 ├── .env.example          所有密钥的名字，复制成 .env 再填
 ├── src/polybeta/         入口本身：项目登记、.env、实盘保护、测试、核对、导入
+│   └── core/             共用规则：手续费、订单簿、兑付、读 Polymarket、下结论
 ├── settings/             德国、西班牙、法国现行前向检验用的设置（poly setup 放到各项目）
 ├── manifests/            各项目代码和配置的指纹（poly verify 用）
 ├── tests/                入口自己的测试

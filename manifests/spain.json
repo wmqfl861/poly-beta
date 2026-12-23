@@ -39,13 +39,13 @@
   "lpoly/news/llm.py": "7131afbb0d516c63eba71f27203a663e06e55eee936bc1ed3a58e11c8d8ed688",
   "lpoly/news/sources.py": "e81072fe957c4dab9897994433236eef3166fb50b3a4eadcc4d3dc37571c3118",
   "lpoly/news/structured.py": "09bde4dcff303de19d4cab84870f4cc8360af02ab0486187d6f4fb0b0671defc",
-  "lpoly/pipeline.py": "9212d5ef6c242799de40fa0887e9867790004522cf5cb779782256a80bb1ea1c",
+  "lpoly/pipeline.py": "9132e262f8725bf9498c257a7cbd466358d29ed0689ff501660260e1fef4f4fb",
   "lpoly/poly/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "lpoly/poly/clob.py": "a9475780e51e795088bec9204031b7de6a0a93d63d5dba3d9d867b2c0d1b2799",
   "lpoly/poly/fees.py": "60c0ced26f139c2df6c3aa6707fef3e94eb8eebec6f21fe2db9fa8039eb27032",
   "lpoly/poly/gamma.py": "62260f63a26fa72d4432504403ec61e4eab48a625309b0603677adb31cd8ffde",
   "lpoly/poly/history.py": "1f474cd5f9dd2e83b9c60b61cbaf8ac75fbc3147e026b7ec13161a98dbbec0f4",
-  "lpoly/poly/mapping.py": "7f33cfcab51ec4cd73265cafcf9664d8688488d03de8eff118333fb2217ca916",
+  "lpoly/poly/mapping.py": "3e59d629c912b278a35d104e02a43f70671d6e806ecd7a6ad46492a7ffb279b9",
   "lpoly/poly/trader.py": "390c577cbfc0364e4abdbaa8fa2a98989e2e3c77ebbffc1f4723b4405861682d",
   "lpoly/report.py": "6ab2264d63619c56a9276fe18dc49bebfb05e8734f0d0381277f2c9b2b434b6d",
   "lpoly/storage.py": "9f59fc81aaaef6a7f742ccb4151c9d1dc6822456d4f7097598ed865ce0653fc4",
@@ -55,7 +55,7 @@
   "lpoly/util/io.py": "96f50439a249546b57243500553dba56687c6256869c153685abd8a381d39fc9",
   "lpoly/util/robots.py": "73bc8bab3bddfd79ba4a5ac8d4bc5f2a88fa541a7e500d858a84a8b54aae6c1f",
   "lpoly/util/text.py": "ba53588ce3836d04ce51b5e9ffc4b45212a6cbf634778fc0b51ada42449d9b14",
-  "main.py": "4d203869c1e932f30aba91ba69f14085cbef11bb0362078c86578af4ed06e0ef",
+  "main.py": "e2db73d19bb643ce1848fa0191675eee1b2ac56748f084003c3aec3471210a30",
   "team_aliases.yaml": "2c52ea58c51b69dcddc7dca239a9c17c68f2ca99269041de3fb7442b32f35f28"
  }
 }
