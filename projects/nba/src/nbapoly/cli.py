@@ -792,6 +792,8 @@ def _scan(
         own_section = None
         if args.own:
             own_section = _own_section(result, snap, store, args.bankroll)
+            text, count = _form_section(own_run, snap, store, args.bankroll)
+            own_section = (f"{own_section[0]}\n\n{text}", own_section[1] + count)
         players_section = None
         with_players: list[tuple[str, str, int]] = []
         players_run = own_run  # the player model's run at this scan, if it ran
@@ -1850,6 +1852,11 @@ def _own(args: argparse.Namespace, out: TextIO) -> int:
         # recording time between the player model's changes (own-model.md, change log of
         # 2026-12-14).
         text += "\n\n" + ownmodel.split_markdown(inputs, first, last)
+        from . import recentform
+
+        compared = recentform.comparison_markdown(store)
+        if compared is not None:
+            text += "\n\n" + compared
     print(text, file=out)
     return 0
 
@@ -2081,6 +2088,57 @@ def _own_section(result: Scan, snap: Any, store: Store | None, bankroll: float) 
     return section, sum(1 for call in calls if call.bet is not None)
 
 
+def _form_section(
+    run: _PlayerRun | None, snap: Any, store: Store | None, bankroll: float
+) -> tuple[str, int]:
+    """The rule on our own total corrected for its recent misses (``recentform``), beside the
+    registered one, which it leaves as it is: its part of the section, and new bets."""
+    from dataclasses import replace
+
+    from . import liveplayers, ownmodel, recentform
+
+    earlier = store.totals_b_calls(recentform.RULE) if store is not None else {}
+    before: dict[str, float] = {}
+    if run is None or run.problem:
+        why = run.problem if run is not None else "球员模型没有跑"
+        return recentform.markdown([], earlier, before, problem=why), 0
+    try:
+        due = {
+            slug: view
+            for slug, (_game, view) in run.views.items()
+            if slug not in earlier and ownmodel.in_window(view.game.start, snap.taken_at)
+        }
+        if not due:
+            return recentform.markdown([], earlier, before), 0
+        kept = store.own_expected(recentform.VERSION) if store is not None else {}
+        known = set(kept)
+        found = recentform.misses(run.context, snap.taken_at, kept)
+        if store is not None:
+            fresh = {game: value for game, value in kept.items() if game not in known}
+            store.record_own_expected(fresh, recentform.VERSION)
+        owns: dict[str, Any] = {}
+        for slug, view in due.items():
+            own = ownmodel.from_view(view, liveplayers.points(run.context, view))
+            before[slug] = own.total
+            owns[slug] = recentform.corrected(own, found, view.game)
+        reasons = {why for why in owns.values() if isinstance(why, str)}
+        if len(reasons) and not any(isinstance(own, ownmodel.Own) for own in owns.values()):
+            return recentform.markdown([], earlier, before, problem="；".join(sorted(reasons))), 0
+        window = replace(snap, markets=[m for m in snap.markets if m.game.slug in due])
+        priced = ownmodel.scan_own(window, owns, bankroll)
+        calls, _waiting = ownmodel.make_calls(
+            priced, snap.taken_at, {recentform.RULE: earlier}, bankroll=bankroll, rules=recentform.RULES
+        )
+    except BlockedHost:
+        raise
+    except Exception as exc:  # noqa: BLE001 - the rest of the scan must still come out
+        return recentform.markdown([], earlier, before, problem=f"{type(exc).__name__}: {exc}"), 0
+    if store is not None:
+        for call in calls:
+            store.record_totals_b_call(call, recentform.RULE)
+    return recentform.markdown(calls, earlier, before), sum(1 for c in calls if c.bet is not None)
+
+
 def _changes(
     store: Store,
     result: Scan,
@@ -2263,6 +2321,9 @@ def _review(args: argparse.Namespace, out: TextIO) -> int:
         from . import ownmodel
 
         own_text = ownmodel.results_markdown(store, ZoneInfo(args.tz))
+        from . import recentform
+
+        form_text = recentform.results_markdown(store, ZoneInfo(args.tz))
     print(review_markdown(result, tz=ZoneInfo(args.tz)), file=out)
     if calls:
         print("\n" + results_markdown(totals, len(calls), ZoneInfo(args.tz)), file=out)
@@ -2280,6 +2341,8 @@ def _review(args: argparse.Namespace, out: TextIO) -> int:
         print("\n" + spreads_players_text, file=out)
     if own_text is not None:
         print("\n" + own_text, file=out)
+    if form_text is not None:
+        print("\n" + form_text, file=out)
     return 0
 
 

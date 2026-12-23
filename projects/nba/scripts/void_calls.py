@@ -33,6 +33,7 @@ from zoneinfo import ZoneInfo
 NAMES = {
     "own-spread": "自建模型·让分",
     "own-total": "自建模型·总分",
+    "own-total-form": "自建模型·总分（加近期状态）",
     "players-3pt": "球员模型·让分",
     "players-total-4pt": "球员模型·总分",
 }

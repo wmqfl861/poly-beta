@@ -211,6 +211,18 @@ PROJECTS: tuple[Project, ...] = (
         settings=True,
         sample="ligue_poly.SAMPLE_ID = 2026-12-23；ledger 默认只算当前样本，--sample all 看全部",
     ),
+    Project(
+        key="soccer",
+        name="足球（十个联赛，从市场价出发）",
+        leagues=("英超", "英冠", "西甲", "西乙", "德甲", "德乙", "意甲", "意乙", "法甲", "法乙"),
+        aliases=("football", "polysoccer", "anchor", "足球"),
+        entry=("-m", "polysoccer"),
+        marker="polysoccer/__init__.py",
+        source="2026-12-23 在 poly-beta 里新写，用共用规则 polybeta.core",
+        python_paths=(".",),
+        requires=("numpy", "requests"),
+        sample="polysoccer.VERSION = anchor-1；会改变价格、下注或结算的改动换一个编号，report 只算一个编号",
+    ),
 )
 
 
