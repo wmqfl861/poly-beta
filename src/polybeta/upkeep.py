@@ -35,8 +35,14 @@ AT_LEAST = timedelta(hours=2)
 #: Fewest runs, over how many days at least, that make a schedule: looking at a report four
 #: times in one afternoon is none.
 ENOUGH, SPAN = 4, timedelta(days=2)
-#: How far back the usual gap is read from, and when a schedule counts as given up.
+#: How far back the usual gap is read from, and when a command counts as given up.
 RECENT, GONE = timedelta(days=14), timedelta(days=30)
+#: How long a hole that is over is still spoken of: until the next daily look has seen it.
+HOLE_NEWS = timedelta(hours=25)
+#: Commands that only show something. People run them by hand, on several days in a row too.
+LOOKING = frozenset(
+    "report study review perf status shadow-eval paper-eval backtest demo keys".split()
+)
 
 
 def command_word(argv: Sequence[str]) -> str:
@@ -98,7 +104,8 @@ def usual_gap(times: Sequence[datetime]) -> timedelta | None:
     """The gap a schedule is used to, or None when these runs are no schedule. Not the middle
     one: a command that comes every five minutes in the evening is away all day. Not the
     longest either: that may have been the last time it broke down."""
-    times = [t for t in times if t > times[-1] - RECENT] if times else []
+    recent = [t for t in times if t > times[-1] - RECENT] if times else []
+    times = recent if len(recent) >= ENOUGH else times[-ENOUGH:]  # a weekly one has few
     if len(times) < ENOUGH or times[-1] - times[0] < SPAN:
         return None
     gaps = sorted((b - a for a, b in zip(times, times[1:], strict=False)), reverse=True)
@@ -120,16 +127,22 @@ def trouble(history: Sequence[Run], now: datetime) -> str:
         last_good = next((r.began for r in reversed(history) if r.code == 0), None)
         since = f"，上次成功是 {last_good:%m-%d %H:%M} UTC" if last_good else "，还没有成功过"
         return f"最近连续 {failed} 次没跑好（退出码 {history[-1].code}）{since}"
+    if history[-1].command in LOOKING:
+        return ""
     times = [run.began for run in history]
     away = now - times[-1]
     usual = usual_gap(times)
-    if usual is not None and GONE > away > max(usual * LATE, AT_LEAST):
+    if usual is not None and away > max(usual * LATE, AT_LEAST):
         return f"平常最多隔 {_hours(usual)}跑一次，现在已经 {_hours(away)}没跑"
-    # Said once, by the run that comes back: a machine that checks only after its own runs
-    # would otherwise never hear of a hole.
-    before = usual_gap(times[:-1])
-    if before is not None and (hole := times[-1] - times[-2]) > max(before * LATE, AT_LEAST):
-        return f"断过 {_hours(hole)}（{times[-2]:%m-%d %H:%M} 到 {times[-1]:%m-%d %H:%M} UTC），平常最多隔 {_hours(before)}"
+    # A hole that is over is said too: a machine that checks after its own runs, or once a
+    # day, would otherwise never hear of it.
+    for place in range(len(times) - 1, 0, -1):
+        if now - times[place] > HOLE_NEWS:
+            break
+        hole, before = times[place] - times[place - 1], usual_gap(times[:place])
+        if before is not None and hole > max(before * LATE, AT_LEAST):
+            when = f"{times[place - 1]:%m-%d %H:%M} 到 {times[place]:%m-%d %H:%M} UTC"
+            return f"断过 {_hours(hole)}（{when}），平常最多隔 {_hours(before)}"
     return ""
 
 
@@ -146,9 +159,9 @@ def health(*, out: TextIO, now: datetime | None = None, folder: Path | None = No
     print("| --- | --- | --- | --- | --- | --- |", file=out)
     bad = 0
     for (project, command), history in sorted(groups.items()):
-        # What was tried by hand and failed is worth a word for two days, not for ever.
-        said = trouble(history, now)
-        if said and usual_gap([r.began for r in history]) is None and now - history[-1].began > SPAN:
+        # What was tried by hand and failed is worth a word for two days, and nothing for ever.
+        said, away = trouble(history, now), now - history[-1].began
+        if away > (SPAN if usual_gap([r.began for r in history]) is None else GONE):
             said = ""
         bad += bool(said)
         last = history[-1]
@@ -271,8 +284,7 @@ def keep(source: Path, target: Path, tables: Sequence[str], now: datetime) -> st
 
 def backup(folder: Path, projects: Iterable[Project], *, out: TextIO, now: datetime | None = None) -> int:
     now = now or datetime.now(timezone.utc)
-    if ROOT.resolve() in (folder.resolve(), *folder.resolve().parents):
-        print("备份目录不要放在仓库里：账本会跟着被提交，仓库是公开的", file=out)
+    if not _fit(folder, projects := list(projects), "backup", now, out):
         return 2
     status = 0
     for project in projects:
@@ -293,17 +305,42 @@ def backup(folder: Path, projects: Iterable[Project], *, out: TextIO, now: datet
     return status
 
 
+def _fit(folder: Path, projects: Sequence[Project], command: str, now: datetime, out: TextIO) -> bool:
+    """Whether copies can live in this folder. A no is a failed step in the run log."""
+    if ROOT.resolve() in (folder.resolve(), *folder.resolve().parents):
+        print("备份目录不要放在仓库里：账本会跟着被提交，仓库是公开的", file=out)
+    elif command == "restore" and not folder.is_dir():
+        print(f"没有这个备份目录：{folder}。第一次用就先建好它", file=out)
+    else:
+        return True
+    for project in projects:
+        note_run(project.key, [command], now, 1)
+    return False
+
+
+def _add_lines(source: Path, target: Path) -> None:
+    """The lines of one run log that the other lacks. Logs are added up, not replaced: two
+    of them are never one too old and one too new."""
+    if not source.exists():
+        return
+    there = target.read_text(encoding="utf-8").splitlines() if target.exists() else []
+    lines = dict.fromkeys([*there, *source.read_text(encoding="utf-8").splitlines()])
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fresh = target.with_name(target.name + ".new")
+    fresh.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    os.replace(fresh, target)
+
+
 def _finish(command: str, folder: Path, project: Project, bad: int, now: datetime, out: TextIO) -> int:
-    """The step's own line in the run log, for ``poly health``, and with a backup the log
-    itself."""
+    """The step's own line in the run log, for ``poly health``, and the log itself brought in
+    or put away."""
+    log, kept = LOGS / f"{project.key}.jsonl", folder / project.key / RUNS
     note_run(project.key, [command], now, bad)
-    log = LOGS / f"{project.key}.jsonl"
-    if command == "backup" and log.exists():
-        try:
-            keep(log, folder / project.key / RUNS, (), now)
-        except (OSError, ValueError) as error:
-            print(f"{project.key}：运行记录没备份成：{error}", file=out)
-            return 1
+    try:
+        _add_lines(*((log, kept) if command == "backup" else (kept, log)))
+    except OSError as error:
+        print(f"{project.key}：运行记录没{'备份' if command == 'backup' else '取回来'}：{error}", file=out)
+        return 1
     return 0
 
 
@@ -335,21 +372,16 @@ def restore(
     replaced: when the backup has been written to by another machine since, or knows more,
     that is said, and somebody has to choose."""
     now = now or datetime.now(timezone.utc)
-    if not folder.is_dir():
-        print(f"没有这个备份目录：{folder}。第一次用就先建好它", file=out)
-        for project in projects:
-            note_run(project.key, ["restore"], now, 1)
+    if not _fit(folder, projects := list(projects), "restore", now, out):
         return 1
     status = 0
     for project in projects:
         if project.key == "nba":
             print(NBA, file=out)
             continue
-        log, kept_log = LOGS / f"{project.key}.jsonl", folder / project.key / RUNS
         records = [r for r in _records(folder, project) if r[1].exists()]
         if not records:
             print(f"{project.key}：备份里还没有它的账本，从头开始记", file=out)
-            continue
         bad = 0
         for target, kept, tables in records:
             try:
@@ -370,11 +402,6 @@ def restore(
             except (OSError, sqlite3.Error) as error:
                 print(f"{project.key}：{target.name} 没取回来：{error}", file=out)
                 bad = 1
-        if kept_log.exists() and not log.exists():
-            try:
-                _bring(kept_log, log, ())
-            except OSError as error:
-                print(f"{project.key}：运行记录没取回来：{error}", file=out)
         status |= bad | _finish("restore", folder, project, bad, now, out)
     return status
 

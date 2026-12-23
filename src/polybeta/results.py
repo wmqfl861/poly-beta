@@ -355,7 +355,7 @@ def results(projects: Iterable[Project], *, out: TextIO, paths: Mapping[str, Pat
             continue
         try:
             found, seen, unusable = read(project.key, path)
-        except (sqlite3.Error, OSError, KeyError, ValueError, subprocess.CalledProcessError) as error:
+        except (sqlite3.Error, OSError, LookupError, ValueError, TypeError, subprocess.CalledProcessError) as error:
             detail = error.stderr.decode(errors="replace").strip().splitlines()[-1:] if isinstance(
                 error, subprocess.CalledProcessError) and error.stderr else [str(error)]
             notes.append(f"{project.name}：账本读不了（{type(error).__name__}: {''.join(detail)}）")

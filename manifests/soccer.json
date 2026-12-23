@@ -8,7 +8,7 @@
   "polysoccer/report.py": "4fcd051e2bb2672428a1c0f22c0f104fc33c843a48ec9e02d0f6ba76c08dd0c8",
   "polysoccer/rules.py": "ea078382aa053da78897f0824fb9914a7b3483e4f62af0093c248028beee79af",
   "polysoccer/scan.py": "85d44d2cca1f48f7d5815ae22503aeefa9b6dcb25bc9bccbeaf14ec41dc8f565",
-  "polysoccer/settle.py": "e5c2fe2946aabe19cb2df4b8164ba128ee403a693b38487a35f4f36f2c005042",
+  "polysoccer/settle.py": "13e2ec6ec1bcbce0f5de01cefff16c46dc01b1d2ba2ac34ba8a02305faf8c927",
   "polysoccer/store.py": "884532d4dd4bf80da0cd2825cbbcf194a7ca58b166543ad29477a294c791a7ef",
   "polysoccer/study.py": "c09a48af24fca411dbb546b27a8ccebd3640d62458e038369fd0ec9b294f16cb"
  }

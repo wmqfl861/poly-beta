@@ -26,7 +26,7 @@ MOVED = 1.0
 """Hours: a quote taken when kickoff stood elsewhere says nothing about this close."""
 MIN_SHARES = 5.0
 UNANSWERED = timedelta(days=7)
-"""A question refused for this long is not asked again, if the source had an answer to
+"""A question still refused this long after the match is not asked again, if the source had an answer to
 another one in the same run: when it refuses them all, the fault is in how they are asked.
 A bid whose trades cannot be had is written off: whether it was bought will never be known,
 so it counts neither way."""

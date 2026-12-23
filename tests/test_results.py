@@ -234,6 +234,22 @@ def test_a_missing_ledger_is_said_and_a_broken_one_is_an_error(tmp_path):
     assert "账本读不了" in out.getvalue()
 
 
+def test_a_ledger_of_another_make_does_not_take_the_others_down(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "e.db"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE orders(mode, pnl, filled_size, price, match_key)")
+        db.execute("INSERT INTO orders VALUES('paper', 1, 5, 0.4, 'm')")
+    db.close()
+    good = tmp_path / "g.csv"
+    _germany_file(good, 3, 0.5)
+    out = io.StringIO()
+    paths = {"england": path, "germany": good}
+    assert results.results([find("england"), find("germany")], out=out, paths=paths) == 1
+    assert "账本读不了" in out.getvalue() and "ruleset 3" in out.getvalue()
+
+
 def test_reading_changes_nothing(tmp_path):
     from polysoccer.store import Store
 

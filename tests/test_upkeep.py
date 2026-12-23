@@ -107,13 +107,34 @@ def test_a_hole_is_said_by_the_run_after_it(tmp_path):
     log(path, *before, ("scan", 0.1, 0))
     code, text = health(path)
     assert code == 1 and "断过 127.9 小时" in text
-    log(path, *before, ("scan", 3, 0), ("scan", 0.1, 0))
+    since = [("scan", h, 0) for h in range(24, 0, -3)]
+    log(path, *before, *since)
+    assert "断过 104.0 小时" in health(path)[1]  # the daily look comes after several runs
+    log(path, *before, ("scan", 30, 0), ("scan", 27, 0), *since)
     assert health(path)[0] == 0
+
+
+def test_a_weekly_command_that_stopped_is_said(tmp_path):
+    path = tmp_path / "r"
+    log(path, *(("fit", 24 * 7 * n + 24, 0) for n in range(5, 0, -1)))
+    assert health(path)[0] == 0
+    log(path, *(("fit", 24 * 7 * n + 24 * 5, 0) for n in range(5, 0, -1)))
+    assert "没跑" in health(path)[1]
+
+
+def test_nothing_is_said_for_ever(tmp_path):
+    path = tmp_path / "r"
+    log(path, *(("settle", 24 * n, int(n == 32)) for n in range(40, 31, -1)))
+    assert health(path)[0] == 0
+    log(path, *(("settle", 24 * n, int(n == 5)) for n in range(12, 4, -1)))
+    assert health(path)[0] == 1
 
 
 def test_looking_by_hand_is_no_schedule(tmp_path):
     path = tmp_path / "r"
-    log(path, *(("report", 72 + n / 10, 0) for n in range(6, 0, -1)))
+    log(path, *(("scan", 72 + n / 10, 0) for n in range(6, 0, -1)))
+    assert health(path)[0] == 0
+    log(path, *(("report", 72 + 24 * n, 0) for n in range(5, 0, -1)))  # a look a day, then none
     assert health(path)[0] == 0
 
 
@@ -243,20 +264,23 @@ def test_a_container_that_comes_and_goes(tmp_path, monkeypatch):
     assert upkeep.restore(keep, [project], out=out) == 1 and "没有这个备份目录" in out.getvalue()
     assert upkeep.health(out=io.StringIO()) == 1
     keep.mkdir()
+    monkeypatch.setattr(upkeep, "RECORDS", {"soccer": {"/nowhere/s.sqlite": ("bets",)}})
+    assert upkeep.restore(keep, [project], out=io.StringIO()) == 0  # now that the folder is there
+    assert upkeep.health(out=io.StringIO()) == 0
     for day in range(3):
         source = tmp_path / f"box{day}" / "data" / "s.sqlite"
         monkeypatch.setitem(upkeep.RECORDS, "soccer", {str(source): ("bets",)})
         monkeypatch.setattr(upkeep, "LOGS", tmp_path / f"box{day}" / "logs")
-        out = io.StringIO()
-        assert upkeep.restore(keep, [project], out=out) == 0
+        out, now = io.StringIO(), NOW + timedelta(days=day)
+        assert upkeep.restore(keep, [project], out=out, now=now) == 0
         assert ("取回来了" if day else "从头开始记") in out.getvalue()
         source.parent.mkdir(parents=True, exist_ok=True)
         assert (count(source) if source.exists() else 0) == day
         database(source, day + 1)
-        upkeep.note_run("soccer", ["scan"], NOW + timedelta(days=day), 0)
-        assert upkeep.backup(keep, [project], out=io.StringIO(), now=NOW) == 0
+        upkeep.note_run("soccer", ["scan"], now, 0)
+        assert upkeep.backup(keep, [project], out=io.StringIO(), now=now) == 0
     commands = [r.command for r in upkeep.runs()]
-    assert commands.count("scan") == commands.count("backup") == 3 and commands.count("restore") == 2
+    assert commands.count("scan") == commands.count("backup") == commands.count("restore") == 3
 
 
 def test_a_backup_that_fails_is_known_to_health(tmp_path, monkeypatch):
@@ -270,9 +294,29 @@ def test_a_backup_that_fails_is_known_to_health(tmp_path, monkeypatch):
     assert upkeep.health(out=out) == 1 and "| soccer | backup | 1 |" in out.getvalue()
 
 
-def test_no_backup_inside_the_public_repository(tmp_path):
-    out = io.StringIO()
-    assert upkeep.backup(upkeep.ROOT / "backup", [find("soccer")], out=out) == 2 and "公开" in out.getvalue()
+def test_no_backup_inside_the_public_repository(monkeypatch):
+    out, inside = io.StringIO(), upkeep.ROOT / "tests"
+    assert upkeep.backup(inside, [find("soccer")], out=out) == 2 and "公开" in out.getvalue()
+    assert upkeep.health(out=io.StringIO()) == 1  # the refusal is a failed step
+    assert upkeep.restore(inside, [find("soccer")], out=out) == 1
+
+
+def test_run_logs_are_added_up(tmp_path, monkeypatch):
+    """A log begun here before the old one was brought in locks neither out."""
+    project, source, keep = find("soccer"), tmp_path / "s.sqlite", tmp_path / "kept"
+    monkeypatch.setitem(upkeep.RECORDS, "soccer", {str(source): ("bets",)})
+    database(source, 5)
+    upkeep.note_run("soccer", ["scan"], NOW - timedelta(days=1), 0)
+    upkeep.backup(keep, [project], out=io.StringIO(), now=NOW)
+    source.unlink()
+    monkeypatch.setattr(upkeep, "LOGS", tmp_path / "another")
+    typo = tmp_path / "typo"
+    assert upkeep.restore(typo, [project], out=io.StringIO(), now=NOW + timedelta(seconds=30)) == 1
+    assert upkeep.restore(keep, [project], out=io.StringIO(), now=NOW + timedelta(minutes=1)) == 0
+    assert upkeep.backup(keep, [project], out=io.StringIO(), now=NOW + timedelta(minutes=2)) == 0
+    assert [r.command for r in upkeep.runs()] == ["scan", "backup", "restore", "restore", "backup"]
+    kept = (keep / "soccer" / "runs.jsonl").read_text().splitlines()
+    assert sorted(kept) == sorted((upkeep.LOGS / "soccer.jsonl").read_text().splitlines())
 
 
 def test_restore_never_replaces_what_is_here(tmp_path, monkeypatch):
