@@ -3,7 +3,8 @@
 Fixed on 2026-12-24, before the first record was made, and reported under
 ``polysoccer.VERSION``. Changing a number here means a new version and an empty sample.
 The numbers come from ``poly soccer study`` on the 865 matches of 2026-10-22 to 12-22: the
-first two thirds were used to pick them, the last third to see whether they hold.
+first two thirds were used to pick them, the last third to see whether they hold. Only
+TAKE_EDGE was picked on all of them.
 
 There are two ways to buy, and each is recorded as if the other did not exist: an offer that
 is cheap enough is taken (``take``), and a bid is left standing (``make``). So the bids are
@@ -48,13 +49,14 @@ FAR = 0.04
 2026-12-23): the contract is misread, or somebody knows something."""
 
 TAKE_EDGE = 0.005
-"""How far below the fitted price an offer must be, fee included, to be taken: as little as
-can be asked without a loss on record, so that there is something to take. In the study at
-least 75 offers in 61 of 865 matches would have been taken, and the close came out even (0.8
-cents gained, 1.0 of fee). At a cent there are 21, too few to ever tell; at a quarter of a
-cent the close is half a cent short, clear of zero. So nothing says that taking pays, and
-to find out is what these records are for. It is measured against the fitted price itself:
-with a cent left of TRUST of the gap no more than one offer in 60 days would do."""
+"""How far below the fitted price an offer must be, fee included, to be taken. Nothing says
+that taking pays: of the offers that must have been there at a look every three hours (about
+75, in 61 of 865 matches) the close bore out 0.8 cents, and the fee is 1.0; with the looks
+moved by half an hour at a time, all six ways together, 0.7 was lost per 100 dollars, between
+2.6 lost and 1.2 gained, and more in the last third. The record of the offers is there to find out. At a cent there
+are 21, too few to ever tell; at a quarter of a cent the loss is clear of zero. It is
+measured against the fitted price itself: with a cent left of TRUST of the gap no more than
+one offer in 60 days would do."""
 
 UNTRIED = ("score",)
 """Families that are priced and recorded but not bet on: the study leaves exact scores out."""

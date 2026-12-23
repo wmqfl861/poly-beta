@@ -328,7 +328,7 @@ def _per_hundred(rows: Sequence[dict], end: str) -> evidence.Estimate:
 
 def takes_text(trades: Sequence[dict], matches: int) -> str:
     rows = replay_takes(trades)
-    unseen = "没人碰过的卖单历史里看不到，所以这是至少有多少，实际多少不知道。"
+    unseen = "没人碰过的卖单历史里看不到，有多少、赚不赚都不知道。"
     if not rows:
         return f"照现在的规则每 3 小时看一次盘，能确定吃得到的一个也没有。{unseen}"
     return (
