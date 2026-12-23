@@ -101,6 +101,7 @@ fi
 # The ingest succeeds when only some closing prices could be read, and picks the rest up
 # next time; say so here, so that a source that keeps failing does not go unseen.
 grep -h '收盘价这次没取全' data/last_ingest.log | sed 's/^/closing prices incomplete: /'
+grep -h '结算这次没取全' data/last_ingest.log | sed 's/^/payouts incomplete: /'
 
 # The current season's games that finished since the last run go into data/history.sqlite
 # before the scan, every run: the player model uses every game that started three hours

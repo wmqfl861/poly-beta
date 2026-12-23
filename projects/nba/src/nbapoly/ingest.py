@@ -25,11 +25,13 @@ class GameSource(Protocol):
 
 
 class PriceSource(Protocol):
-    """What closing prices are read from; ``PolymarketClient`` provides it."""
+    """What closing prices and payouts are read from; ``PolymarketClient`` provides it."""
 
     def price_history(
         self, token_ids: Sequence[str], start: datetime, end: datetime
     ) -> dict[str, list[tuple[datetime, float]]]: ...
+
+    def payouts(self, token_ids: Sequence[str]) -> dict[str, float]: ...
 
 
 #: Season types worth keeping. Preseason games say little about real form.
@@ -66,6 +68,9 @@ CLOSE_FINAL = timedelta(hours=24)
 #: coming too fast (HTTP 429) is tried again after the pause the service asks
 #: for (``JsonClient``).
 CLOSE_WORKERS = 4
+#: How long after its start a game without a final score is taken for one that may never get
+#: one: Polymarket is then asked, at every run, whether it has resolved the markets bet on.
+PAYOUT_AFTER = timedelta(hours=24)
 
 
 def season_months(season: int) -> list[str]:
@@ -211,6 +216,38 @@ def ingest_closes(
         store.record_closes(closes, start, now)
         asked += len(batch)
     return asked, found
+
+
+def ingest_payouts(client: PriceSource, store: Store, *, now: datetime) -> tuple[int, int]:
+    """Record what Polymarket paid on the paper bets whose game never got a final score.
+
+    A game that is called off is resolved 50-50, and one put off keeps its
+    markets open until it is played, so an answer settles a bet for good. Bets
+    with a final score are settled by it and not asked about. Each answer is
+    put on record as it comes; a token the service refuses does not cost the
+    others, and the failure is raised at the end.
+    Returns how many tokens were asked about and how many of them had been paid.
+    """
+    from .ledger import unscored
+
+    waiting = unscored(store, now - PAYOUT_AFTER)
+    found = 0
+    failure: HttpError | None = None
+    for token in waiting:
+        try:
+            paid = client.payouts([token])
+        except BlockedHost:
+            raise
+        except HttpError as exc:
+            failure = failure or exc
+            if exc.status is None:  # the service is down, not this one token refused
+                break
+            continue
+        store.record_payouts(paid, now)
+        found += len(paid)
+    if failure is not None:
+        raise failure
+    return len(waiting), found
 
 
 _Call = tuple[datetime, list[Market]]

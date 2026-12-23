@@ -45,6 +45,7 @@ from .ingest import (
     KEPT_SEASON_TYPES,
     PriceSource,
     ingest_closes,
+    ingest_payouts,
     ingest_scoreboards,
     ingest_summaries,
     season_months,
@@ -2241,6 +2242,7 @@ def _ingest(
             for line in [*skipped, *problems][:20]:
                 print(f"- {line}", file=out)
         _closes(store, prices, out, sleep, now)
+        _payouts(store, prices, out, now)
     return 0
 
 
@@ -2276,6 +2278,24 @@ def _closes(
         print(
             f"取了 {asked} 个已开赛盘口的收盘价（开赛前最后几分钟的买卖中间价），"
             f"其中 {found} 个有价。",
+            file=out,
+        )
+
+
+def _payouts(store: Store, prices: PriceSource | None, out: TextIO, now: datetime) -> None:
+    """Settle the paper bets on games that were never played by what Polymarket paid."""
+    try:
+        asked, found = ingest_payouts(
+            prices if prices is not None else PolymarketClient(), store, now=now
+        )
+    except BlockedHost:
+        raise
+    except HttpError as exc:
+        print(f"没有赛果的比赛，Polymarket 的结算这次没取全：{exc}。下次运行会再取。", file=out)
+        return
+    if asked:
+        print(
+            f"有 {asked} 个下过注的盘口开赛一天后还没有赛果，其中 {found} 个 Polymarket 已经结算。",
             file=out,
         )
 

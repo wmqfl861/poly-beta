@@ -27,12 +27,12 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-import json
 import re
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from polybeta.core.payout import market_payouts
 
 from ..model.markets import AWAY, HOME, Market, fair_value
 
@@ -353,22 +353,9 @@ def _gamma_market(token: str, get) -> dict | None:
     return None
 
 
-def _as_list(v):
-    return json.loads(v) if isinstance(v, str) else (v or [])
-
-
 def pm_result(mkt: dict | None, token: str) -> float | None:
-    """Polymarket 已结算：我们买的那个 token 拿到多少（1 / 0，走水 0.5）；没结算返回 None。"""
-    if not mkt or not mkt.get("closed"):
-        return None
-    ids = [str(x) for x in _as_list(mkt.get("clobTokenIds"))]
-    prices = _as_list(mkt.get("outcomePrices"))
-    if str(token) not in ids or len(prices) != len(ids):
-        return None
-    p = float(prices[ids.index(str(token))])
-    if p in (0.0, 1.0) or (mkt.get("umaResolutionStatus") == "resolved" and p == 0.5):
-        return p
-    return None
+    """Polymarket 已结算：我们买的那个 token 拿到多少（1 / 0，走水和取消的比赛 0.5）；没结算返回 None。"""
+    return market_payouts(mkt or {}).get(str(token))
 
 
 def final_score(mkt: dict | None) -> tuple[int, int] | None:

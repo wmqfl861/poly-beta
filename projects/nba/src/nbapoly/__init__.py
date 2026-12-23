@@ -1,5 +1,13 @@
 """Fair prices and bet sizing for NBA spread, total and team-total markets on Polymarket."""
 
+try:
+    import polybeta  # noqa: F401  (the shared rules; there when installed or run by ``poly``)
+except ModuleNotFoundError:  # run from this folder without installing: find them in the repository
+    import sys
+    from pathlib import Path
+
+    sys.path.append(str(Path(__file__).resolve().parents[4] / "src"))
+
 from .availability import Standing, standing
 from .backtest import Backtest, PlayerCheck, run_backtest
 from .changes import GameChange, StatusChange, compare

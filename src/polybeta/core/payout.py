@@ -25,23 +25,23 @@ def market_payouts(market: Mapping[str, object]) -> dict[str, float]:
     """Token to payout for a resolved Gamma market; empty while it is not resolved.
 
     The prices of a closed market are its payouts once they add to one and are not
-    prices any more: 0.9995 against 0.0005 still waits for the resolution. A market may
-    also resolve at its last traded price (Polymarket does so for some matches that are
-    abandoned); that counts only when Polymarket says it is resolved."""
+    prices any more: 0.9995 against 0.0005 still waits for the resolution. Half each is
+    a price as well, so it waits while Polymarket gives a status and that is not yet
+    resolved. A market may also resolve at its last traded price (Polymarket does so for
+    some matches that are abandoned); that counts only when Polymarket says it is resolved."""
     if not market.get("closed"):
         return {}
     try:
         prices = [float(p) for p in _list(market.get("outcomePrices"))]
     except (TypeError, ValueError):
         return {}
-    if len(prices) != 2 or abs(sum(prices) - 1.0) > 1e-6:
+    if len(prices) != 2 or not (abs(sum(prices) - 1.0) <= 1e-6 and min(prices) >= 0.0):
         return {}
-    plain = all(min(abs(p - v) for v in (0.0, 0.5, 1.0)) < 1e-6 for p in prices)
-    resolved = "resolved" in (
-        str(market.get("umaResolutionStatus") or "").lower(),
-        str(market.get("resolutionStatus") or "").lower(),
-    )
-    if not plain and not resolved:
+    said = [market.get(name) for name in ("umaResolutionStatus", "resolutionStatus")]
+    status = [str(word).lower() for word in said if word]
+    won = max(prices) > 1.0 - 1e-6
+    half = abs(prices[0] - 0.5) < 1e-6
+    if not (won or "resolved" in status or (half and not status)):
         return {}
     paid: dict[str, float] = {}
     # A market can carry its tokens under both names; either finds its payout.

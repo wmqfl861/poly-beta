@@ -19,6 +19,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterable, Sequence
 
+from polybeta.core.payout import market_payouts
+
 from .http import HttpError, JsonClient
 from .orderbook import OrderBook
 from .polymarket import KINDS
@@ -232,4 +234,24 @@ class PolymarketClient:
             points = token_prices(self.http, token, start, end)
             if points:
                 found[token] = points
+        return found
+
+    def payouts(self, token_ids: Sequence[str]) -> dict[str, float]:
+        """What a share of each token paid out: 1, 0, or 0.5 for a game that was called off.
+
+        One request a token. A token whose market Polymarket has not resolved
+        is absent from the result: a postponed game's stay open until it is played.
+        """
+        found: dict[str, float] = {}
+        for token in dict.fromkeys(str(token) for token in token_ids):
+            listed = self.http.get(
+                f"{GAMMA_URL}/markets", {"clob_token_ids": token, "closed": "true"}
+            )
+            if not isinstance(listed, list):
+                raise HttpError(
+                    f"Gamma returned {type(listed).__name__}, expected a list of markets"
+                )
+            for raw in listed:
+                if isinstance(raw, dict) and token in (paid := market_payouts(raw)):
+                    found[token] = paid[token]
         return found

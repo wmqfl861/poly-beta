@@ -74,6 +74,8 @@ class Line:
     settled: SettledBet | None = None  # the bet with its close and result; None without a bet
     #: The final score, (home, away), overtime included; None until the game is final.
     score: tuple[int, int] | None = None
+    #: What a share paid on Polymarket, when no final score came to settle the bet by.
+    paid: float | None = None
 
     @property
     def bet(self) -> LoggedBet | None:
@@ -81,9 +83,12 @@ class Line:
 
     @property
     def result(self) -> str:
-        """赢, 输 or 走 (a push: the stake comes back); 未赛 until final; empty without a bet."""
+        """赢, 输, 走 (a push: the stake comes back) or 五五开 (the game was called off and
+        Polymarket paid half a dollar a share); 未赛 until final; empty without a bet."""
         if self.settled is None:
             return ""
+        if self.paid is not None:
+            return {1.0: "赢", 0.0: "输", 0.5: "五五开"}.get(self.paid, f"付 {self.paid:g}")
         if self.score is None:
             return "未赛"
         if self.settled.won is None:
@@ -92,8 +97,12 @@ class Line:
 
     @property
     def profit(self) -> float | None:
-        """USDC won or lost; None without a bet or until the game is final."""
-        if self.settled is None or self.score is None:
+        """USDC won or lost; None without a bet or until it is settled."""
+        if self.settled is None:
+            return None
+        if self.paid is not None:
+            return self.settled.bet.shares * self.paid - self.settled.bet.stake
+        if self.score is None:
             return None
         if self.settled.won is None:
             return 0.0
@@ -118,6 +127,7 @@ def lines(store: Any) -> list[Line]:
         found = final(known[0], known[1])
         return found if found is not None or start is None else final(known[0], start)
 
+    paid = store.payouts()
     out: list[Line] = []
     for rule in store.totals_b_rules():
         calls = store.totals_b_calls(rule)
@@ -136,6 +146,7 @@ def lines(store: Any) -> list[Line]:
                     model=_number(row.get("model")),
                     settled=by_game.get(slug),
                     score=score(slug, start),
+                    paid=paid.get(str(row.get("token_id"))),
                 )
             )
     for rule, logged in [(FIRST_RULE, store.bets())] + [
@@ -153,9 +164,23 @@ def lines(store: Any) -> list[Line]:
                     note=note,
                     settled=settled,
                     score=score(bet.game, settled.start),
+                    paid=paid.get(bet.token_id),
                 )
             )
     return sorted(out, key=lambda line: (line.taken_at, _order(line.rule), line.game))
+
+
+def unscored(store: Any, started_before: datetime) -> list[str]:
+    """The tokens of the paper bets still open on games that should have ended: the start,
+    as Polymarket lists it now, was before ``started_before`` and no final score came."""
+    waiting = set()
+    for line in lines(store):
+        if line.settled is None or line.profit is not None:
+            continue
+        start = line.settled.start or line.start
+        if start is not None and start < started_before:
+            waiting.add(line.settled.bet.token_id)
+    return sorted(waiting)
 
 
 def _calls_as_bets(calls: Mapping[str, Mapping[str, Any]]) -> list[LoggedBet]:
@@ -286,7 +311,8 @@ def markdown(found: Sequence[Line], now: datetime, tz: tzinfo) -> str:
         "",
         "比分是客队–主队，含加时。“每份成本”是买入均价加吃单手续费，一份赢了得 1 美元；“收盘价 − 成本”为正，"
         "说明买的时候比收盘便宜。收盘价是 Polymarket 记录里开赛前 10 分钟到前 1 分钟买卖中间价的中位数，"
-        f"比赛开打后才取得到；带 {STAND_IN_MARK} 的还没取到，先用开赛前最后一次扫描的中间价代替。",
+        f"比赛开打后才取得到；带 {STAND_IN_MARK} 的还没取到，先用开赛前最后一次扫描的中间价代替。"
+        "“五五开”是比赛取消，按 Polymarket 的结算每份拿回 0.5 美元，汇总里算在“走”一栏。",
     ]
     return "\n".join(out)
 
@@ -298,7 +324,7 @@ def _totals(found: Sequence[Line]) -> list[str]:
     done = [line for line in bets if line.profit is not None]
     wins = sum(line.result == "赢" for line in done)
     losses = sum(line.result == "输" for line in done)
-    pushes = sum(line.result == "走" for line in done)
+    pushes = len(done) - wins - losses
     closed = [
         line.settled.beat_close
         for line in bets
