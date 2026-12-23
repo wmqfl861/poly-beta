@@ -80,13 +80,41 @@ def test_a_failing_command_is_said_with_its_last_success(tmp_path):
 
 def test_a_command_that_stopped_coming_is_said(tmp_path):
     path = tmp_path / "r"
-    log(path, *(("scan", h, 0) for h in range(20, 6, -1)))
+    log(path, *(("scan", h, 0) for h in range(70, 6, -1)))
     code, text = health(path)
-    assert code == 1 and "平常隔 1.0 小时跑一次，现在已经 7.0 小时没跑" in text
+    assert code == 1 and "平常最多隔 1.0 小时跑一次，现在已经 7.0 小时没跑" in text
     log(path, *(("settle", h, 0) for h in (24 * 5, 24 * 4, 24 * 3, 24 * 2, 24)), project="spain")
     assert "spain | settle | 5" in health(path)[1] and "1 项有问题" in health(path)[1]
-    log(path, *(("scan", h, 0) for h in range(20, 0, -1)))
-    assert health(path)[0] == 0  # a day away is usual for a daily one
+    log(path, *(("scan", h, 0) for h in range(70, 0, -1)))
+    assert health(path)[0] == 0  # a day away is usual for the daily one
+    log(path, *(("scan", 24 * 40 + h, 0) for h in range(70, 0, -1)))
+    assert health(path)[0] == 0  # given up long ago
+
+
+def test_a_schedule_with_quiet_days_is_not_late(tmp_path):
+    """Every five minutes from seven in the evening to six in the morning."""
+    path = tmp_path / "r"
+    runs = [("scan", 24 * day + 6 + m / 12, 0) for day in range(7) for m in range(11 * 12)]
+    log(path, *sorted(runs, key=lambda r: -r[1]))
+    assert health(path)[0] == 0  # it is noon
+    log(path, *sorted([(c, h + 24, e) for c, h, e in runs], key=lambda r: -r[1]))
+    assert "没跑" in health(path)[1]
+
+
+def test_a_hole_is_said_by_the_run_after_it(tmp_path):
+    path = tmp_path / "r"
+    before = [("scan", 125 + 3 * n, 0) for n in range(30, 0, -1)]
+    log(path, *before, ("scan", 0.1, 0))
+    code, text = health(path)
+    assert code == 1 and "断过 127.9 小时" in text
+    log(path, *before, ("scan", 3, 0), ("scan", 0.1, 0))
+    assert health(path)[0] == 0
+
+
+def test_looking_by_hand_is_no_schedule(tmp_path):
+    path = tmp_path / "r"
+    log(path, *(("report", 72 + n / 10, 0) for n in range(6, 0, -1)))
+    assert health(path)[0] == 0
 
 
 def test_a_try_by_hand_long_ago_is_no_alarm(tmp_path):
@@ -136,7 +164,7 @@ def test_backup_keeps_the_newest_and_yesterdays(tmp_path):
     database(source, 7)
     upkeep.keep(source, target, ("bets",), NOW + timedelta(hours=30))
     assert (count(target), count(older)) == (7, 6)
-    assert sorted(os.listdir(target.parent)) == ["live.sqlite", "live.sqlite.prev"]
+    assert sorted(os.listdir(target.parent)) == ["live.sqlite", "live.sqlite.mark", "live.sqlite.prev"]
 
 
 def test_backup_refuses_an_older_record(tmp_path):
@@ -147,6 +175,43 @@ def test_backup_refuses_an_older_record(tmp_path):
     with pytest.raises(ValueError, match="bets 2 比 9 少"):
         upkeep.keep(source, target, ("bets",), NOW)
     assert count(target) == 9 and not (tmp_path / "copy.sqlite.new").exists()
+
+
+def test_backup_refuses_a_record_that_does_not_go_on_from_it(tmp_path):
+    """Two machines take the same backup and each adds one row: the second would undo the first."""
+    kept, tables = tmp_path / "kept.sqlite", ("bets",)
+    one, two = tmp_path / "one.sqlite", tmp_path / "two.sqlite"
+    database(one, 3)
+    upkeep.keep(one, kept, tables, NOW)
+    upkeep._bring(kept, two, tables)
+    for path in (one, two):
+        database(path, 4)
+    upkeep.keep(two, kept, tables, NOW)
+    with pytest.raises(ValueError, match="不是接着备份里那份写的"):
+        upkeep.keep(one, kept, tables, NOW)
+    upkeep.keep(two, kept, tables, NOW)  # the one that goes on from it still may
+    database(tmp_path / "new.sqlite", 50)  # begun afresh, without bringing the old one in
+    with pytest.raises(ValueError, match="没先取回来"):
+        upkeep.keep(tmp_path / "new.sqlite", kept, tables, NOW)
+
+
+def test_a_backup_cut_short_does_not_lock_the_next_one_out(tmp_path, monkeypatch):
+    source, kept = tmp_path / "s.sqlite", tmp_path / "kept.sqlite"
+    database(source, 3)
+    upkeep.keep(source, kept, ("bets",), NOW)
+    real = os.replace
+
+    def cut(a, b):
+        if str(b) == str(kept):
+            raise OSError("disk full")
+        real(a, b)
+
+    monkeypatch.setattr(upkeep.os, "replace", cut)
+    with pytest.raises(OSError):
+        upkeep.keep(source, kept, ("bets",), NOW)
+    monkeypatch.setattr(upkeep.os, "replace", real)
+    upkeep.keep(source, kept, ("bets",), NOW)
+    assert upkeep._marks(kept)[0] in upkeep._marks(source)
 
 
 def test_backup_of_a_table_file(tmp_path):
@@ -173,23 +238,41 @@ def test_the_command_backs_up_what_is_there(tmp_path, monkeypatch):
 
 def test_a_container_that_comes_and_goes(tmp_path, monkeypatch):
     """Each run starts on an empty disk: bring the record in, add to it, put it back."""
-    project, box = find("soccer"), tmp_path / "box"
-    source = box / "data" / "s.sqlite"
-    monkeypatch.setitem(upkeep.RECORDS, "soccer", {str(source): ("bets",)})
-    keep = tmp_path / "kept"
+    project, keep = find("soccer"), tmp_path / "kept"
+    out = io.StringIO()
+    assert upkeep.restore(keep, [project], out=out) == 1 and "没有这个备份目录" in out.getvalue()
+    assert upkeep.health(out=io.StringIO()) == 1
+    keep.mkdir()
     for day in range(3):
-        monkeypatch.setattr(upkeep, "LOGS", box / f"logs{day}")
+        source = tmp_path / f"box{day}" / "data" / "s.sqlite"
+        monkeypatch.setitem(upkeep.RECORDS, "soccer", {str(source): ("bets",)})
+        monkeypatch.setattr(upkeep, "LOGS", tmp_path / f"box{day}" / "logs")
         out = io.StringIO()
         assert upkeep.restore(keep, [project], out=out) == 0
-        assert ("取回来了" in out.getvalue()) == (day > 0)
-        if day == 0:
-            source.parent.mkdir(parents=True)
+        assert ("取回来了" if day else "从头开始记") in out.getvalue()
+        source.parent.mkdir(parents=True, exist_ok=True)
         assert (count(source) if source.exists() else 0) == day
         database(source, day + 1)
         upkeep.note_run("soccer", ["scan"], NOW + timedelta(days=day), 0)
-        assert len(upkeep.runs()) == day + 1
         assert upkeep.backup(keep, [project], out=io.StringIO(), now=NOW) == 0
-        source.unlink()
+    commands = [r.command for r in upkeep.runs()]
+    assert commands.count("scan") == commands.count("backup") == 3 and commands.count("restore") == 2
+
+
+def test_a_backup_that_fails_is_known_to_health(tmp_path, monkeypatch):
+    project, source = find("soccer"), tmp_path / "s.sqlite"
+    monkeypatch.setitem(upkeep.RECORDS, "soccer", {str(source): ("bets",)})
+    database(source, 5)
+    blocked = tmp_path / "kept"
+    blocked.write_text("a file where the folder should be")
+    assert upkeep.backup(blocked, [project], out=io.StringIO()) == 1
+    out = io.StringIO()
+    assert upkeep.health(out=out) == 1 and "| soccer | backup | 1 |" in out.getvalue()
+
+
+def test_no_backup_inside_the_public_repository(tmp_path):
+    out = io.StringIO()
+    assert upkeep.backup(upkeep.ROOT / "backup", [find("soccer")], out=out) == 2 and "公开" in out.getvalue()
 
 
 def test_restore_never_replaces_what_is_here(tmp_path, monkeypatch):
@@ -201,18 +284,21 @@ def test_restore_never_replaces_what_is_here(tmp_path, monkeypatch):
     out = io.StringIO()
     assert upkeep.restore(keep, [project], out=out) == 0 and out.getvalue() == ""  # newer here
     database(source, 2)
-    assert upkeep.restore(keep, [project], out=out) == 1 and "比备份旧" in out.getvalue()
+    assert upkeep.restore(keep, [project], out=out) == 1 and "没有动它" in out.getvalue()
     assert count(source) == 2
     source.unlink()
     (tmp_path / "s.sqlite-wal").write_bytes(b"left over")  # would be read into the restored one
     assert upkeep.restore(keep, [project], out=out) == 1 and not source.exists()
+    (tmp_path / "s.sqlite-wal").unlink()
+    (tmp_path / "s.sqlite.new").write_bytes(b"half a copy from last time" * 99)
+    assert upkeep.restore(keep, [project], out=out) == 0 and count(source) == 5
 
 
 def test_the_commands_are_there(tmp_path):
     out = io.StringIO()
     assert cli.main(["health"], out=out) == 0 and "还没有运行记录" in out.getvalue()
     assert cli.main(["backup"], out=io.StringIO()) == cli.main(["restore"], out=io.StringIO()) == 2
-    assert cli.main(["restore", str(tmp_path / "none"), "soccer"], out=out) == 0
+    assert cli.main(["restore", str(tmp_path / "none"), "soccer"], out=out) == 1
     assert cli.main(["results", "nobody"], out=io.StringIO()) == 2
 
 

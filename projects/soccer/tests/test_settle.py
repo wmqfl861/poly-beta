@@ -122,6 +122,9 @@ def test_contracts_without_an_answer_do_not_hold_up_the_rest(store):
     settle(store, market, M.before(-3 * 24))
     assert store.rows(closes)[0]["n"] == 10  # may still come
     settle(store, market, M.before(-8 * 24))
+    assert store.rows(closes)[0]["n"] == 10  # nothing else was answered: it may be how we ask
+    store.change("UPDATE contracts SET close=NULL, close_from=NULL WHERE yes=?", (tokens[-1],))
+    settle(store, market, M.before(-8 * 24))
     assert [tuple(r) for r in store.rows(closes)] == [("history", len(tokens) - 10), ("none", 10)]
 
 
@@ -144,6 +147,8 @@ def test_bids_without_an_answer_do_not_hold_up_the_rest(store):
     states = "SELECT state, COUNT(*) n FROM bets GROUP BY 1 ORDER BY 1"
     settle(store, market, M.before(-3))
     assert [tuple(r) for r in store.rows(states)] == [("open", 10), ("unfilled", len(conditions) - 10)]
+    assert settle(store, market, M.before(-8 * 24)).void == 0  # nothing else was answered
+    store.change("UPDATE bets SET state='open', filled=NULL WHERE id=(SELECT MAX(id) FROM bets)")
     done = settle(store, market, M.before(-8 * 24))
     assert done.void == 10 and [r["state"] for r in store.rows(states)] == ["unfilled", "void"]
     assert "另有 10 张挂单" in R.report(store)

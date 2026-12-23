@@ -7,7 +7,7 @@ arguments, since those may name private things). ``poly health`` reads them and 
 failed last time or has not come by for much longer than it used to.
 
 ``poly backup`` and ``poly restore`` are for machines that come and go: a scheduled run in a
-fresh container brings the record in, adds to it and puts it back.
+fresh container brings the record in, adds to it and puts it back. Both are in the log too.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import os
 import re
 import shutil
 import sqlite3
-import statistics
+import uuid
 from collections.abc import Iterable, Sequence
 from contextlib import closing
 from dataclasses import dataclass
@@ -29,11 +29,14 @@ from .registry import ROOT, Project, find
 
 LOGS = ROOT / "logs" / "runs"
 #: A command is late when it has been away this many times its usual gap ...
-LATE = 3.0
+LATE = 1.5
 #: ... and at least this long.
 AT_LEAST = timedelta(hours=2)
-#: Fewest runs that say what the usual gap is.
-ENOUGH = 4
+#: Fewest runs, over how many days at least, that make a schedule: looking at a report four
+#: times in one afternoon is none.
+ENOUGH, SPAN = 4, timedelta(days=2)
+#: How far back the usual gap is read from, and when a schedule counts as given up.
+RECENT, GONE = timedelta(days=14), timedelta(days=30)
 
 
 def command_word(argv: Sequence[str]) -> str:
@@ -91,6 +94,21 @@ def runs(folder: Path | None = None) -> list[Run]:
     return sorted(out, key=lambda run: run.began)
 
 
+def usual_gap(times: Sequence[datetime]) -> timedelta | None:
+    """The gap a schedule is used to, or None when these runs are no schedule. Not the middle
+    one: a command that comes every five minutes in the evening is away all day. Not the
+    longest either: that may have been the last time it broke down."""
+    times = [t for t in times if t > times[-1] - RECENT] if times else []
+    if len(times) < ENOUGH or times[-1] - times[0] < SPAN:
+        return None
+    gaps = sorted((b - a for a, b in zip(times, times[1:], strict=False)), reverse=True)
+    return gaps[min(2, len(gaps) // 4)]
+
+
+def _hours(gap: timedelta) -> str:
+    return f"{gap.total_seconds() / 3600:.1f} 小时"
+
+
 def trouble(history: Sequence[Run], now: datetime) -> str:
     """What is wrong with one command, from its runs (oldest first); empty when nothing is."""
     failed = 0
@@ -102,15 +120,16 @@ def trouble(history: Sequence[Run], now: datetime) -> str:
         last_good = next((r.began for r in reversed(history) if r.code == 0), None)
         since = f"，上次成功是 {last_good:%m-%d %H:%M} UTC" if last_good else "，还没有成功过"
         return f"最近连续 {failed} 次没跑好（退出码 {history[-1].code}）{since}"
-    recent = [run.began for run in history[-21:]]
-    if len(recent) >= ENOUGH:
-        gap = statistics.median(b - a for a, b in zip(recent, recent[1:], strict=False))
-        away = now - recent[-1]
-        if away > max(gap * LATE, AT_LEAST):
-            return (
-                f"平常隔 {gap.total_seconds() / 3600:.1f} 小时跑一次，"
-                f"现在已经 {away.total_seconds() / 3600:.1f} 小时没跑"
-            )
+    times = [run.began for run in history]
+    away = now - times[-1]
+    usual = usual_gap(times)
+    if usual is not None and GONE > away > max(usual * LATE, AT_LEAST):
+        return f"平常最多隔 {_hours(usual)}跑一次，现在已经 {_hours(away)}没跑"
+    # Said once, by the run that comes back: a machine that checks only after its own runs
+    # would otherwise never hear of a hole.
+    before = usual_gap(times[:-1])
+    if before is not None and (hole := times[-1] - times[-2]) > max(before * LATE, AT_LEAST):
+        return f"断过 {_hours(hole)}（{times[-2]:%m-%d %H:%M} 到 {times[-1]:%m-%d %H:%M} UTC），平常最多隔 {_hours(before)}"
     return ""
 
 
@@ -127,10 +146,9 @@ def health(*, out: TextIO, now: datetime | None = None, folder: Path | None = No
     print("| --- | --- | --- | --- | --- | --- |", file=out)
     bad = 0
     for (project, command), history in sorted(groups.items()):
-        # A command tried by hand once or twice is no schedule: only its failure in the last
-        # two days is worth a word.
+        # What was tried by hand and failed is worth a word for two days, not for ever.
         said = trouble(history, now)
-        if said and len(history) < ENOUGH and now - history[-1].began > timedelta(days=2):
+        if said and usual_gap([r.began for r in history]) is None and now - history[-1].began > SPAN:
             said = ""
         bad += bool(said)
         last = history[-1]
@@ -159,8 +177,10 @@ RECORDS: dict[str, dict[str, tuple[str, ...]]] = {
     "italy": {"data/paper_trades.csv": ()},
     "france": {"data/ligue_poly.sqlite": ("signals", "ledger")},
 }
+RUNS = "runs.jsonl"
+"""What the run log is called beside a project's copies."""
 NBA = "nba：用它自己的备份（poly nba routine 报告目录 备份目录），会认出过期的副本"
-OLDER = ".prev"
+OLDER, MARK = ".prev", ".mark"
 
 
 def _sizes(path: Path, tables: Sequence[str]) -> dict[str, int]:
@@ -192,17 +212,41 @@ def _copy(source: Path, target: Path, tables: Sequence[str]) -> None:
             raise sqlite3.DatabaseError(f"复制出来的数据库不完整：{said}")
 
 
+def _marks(path: Path) -> list[str]:
+    """The marks beside a record: which backup it was last written to or taken from (newest
+    first; two of them when that backup may not have been finished)."""
+    try:
+        return path.with_name(path.name + MARK).read_text(encoding="utf-8").split()
+    except FileNotFoundError:
+        return []
+
+
+def _set_marks(path: Path, marks: Sequence[str]) -> None:
+    fresh = path.with_name(path.name + MARK + ".new")
+    fresh.write_text("\n".join(marks) + "\n", encoding="utf-8")
+    os.replace(fresh, path.with_name(path.name + MARK))
+
+
 def keep(source: Path, target: Path, tables: Sequence[str], now: datetime) -> str:
     """Copy one record to ``target``, the one there before moving to ``.prev`` once a day.
 
-    Refused when the copy there knows more: then this machine works from an old record."""
+    Refused when the copy there is not the one this record goes on from: another machine has
+    written to it since, or this one was begun afresh, and what is there would be lost.
+    Every backup gets a new mark, kept beside both, to tell. Refused too when it has fewer
+    rows than the copy: something is missing here."""
     target.parent.mkdir(parents=True, exist_ok=True)
     fresh = target.with_name(target.name + ".new")
     fresh.unlink(missing_ok=True)
     try:
         _copy(source, fresh, tables)
         sizes = _sizes(fresh, tables)
+        theirs, mine = _marks(target)[:1], _marks(source)
         if target.exists():
+            if theirs and theirs[0] not in mine:
+                raise ValueError(
+                    "这里的账本不是接着备份里那份写的（另一处也在写，或者没先取回来），没有覆盖。"
+                    f"确定要用这一份，就先把备份里的 {target.name} 和 {target.name}{MARK} 改名"
+                )
             fewer = [
                 f"{name} {sizes[name]} 比 {count} 少"
                 for name, count in _sizes(target, tables).items()
@@ -215,76 +259,123 @@ def keep(source: Path, target: Path, tables: Sequence[str], now: datetime) -> st
             if not older.exists() or older.stat().st_mtime < day_old:
                 shutil.copy2(target, older)
                 os.utime(older, (now.timestamp(), now.timestamp()))
+        # This side first, with the old mark still good: cut short here, the next one passes.
+        new = uuid.uuid4().hex
+        _set_marks(source, [new, *theirs])
         os.replace(fresh, target)
+        _set_marks(target, [new])
     finally:
         fresh.unlink(missing_ok=True)
     return "，".join(f"{name} {count}" for name, count in sizes.items())
 
 
-def backup(
-    folder: Path, projects: Iterable[Project], *, out: TextIO, now: datetime | None = None
-) -> int:
+def backup(folder: Path, projects: Iterable[Project], *, out: TextIO, now: datetime | None = None) -> int:
     now = now or datetime.now(timezone.utc)
+    if ROOT.resolve() in (folder.resolve(), *folder.resolve().parents):
+        print("备份目录不要放在仓库里：账本会跟着被提交，仓库是公开的", file=out)
+        return 2
     status = 0
     for project in projects:
         if project.key == "nba":
             print(NBA, file=out)
             continue
-        for source, kept, tables in _records(folder, project):
-            if not source.exists():
-                continue
+        records = [r for r in _records(folder, project) if r[0].exists()]
+        bad = 0
+        for source, kept, tables in records:
             try:
                 said = keep(source, kept, tables, now)
                 print(f"{project.key}：{source.name} 备份好了（{said}）", file=out)
             except (OSError, sqlite3.Error, ValueError) as error:
                 print(f"{project.key}：{source.name} 没备份成：{error}", file=out)
-                status = 1
+                bad = 1
+        if records:
+            status |= bad | _finish("backup", folder, project, bad, now, out)
     return status
 
 
+def _finish(command: str, folder: Path, project: Project, bad: int, now: datetime, out: TextIO) -> int:
+    """The step's own line in the run log, for ``poly health``, and with a backup the log
+    itself."""
+    note_run(project.key, [command], now, bad)
+    log = LOGS / f"{project.key}.jsonl"
+    if command == "backup" and log.exists():
+        try:
+            keep(log, folder / project.key / RUNS, (), now)
+        except (OSError, ValueError) as error:
+            print(f"{project.key}：运行记录没备份成：{error}", file=out)
+            return 1
+    return 0
+
+
 def _records(folder: Path, project: Project) -> list[tuple[Path, Path, tuple[str, ...]]]:
-    """Each file of a project worth keeping: where it lives, where its copy does, its tables."""
-    home = folder / project.key
-    out = [
-        (project.path / relative, home / Path(relative).name, tables)
+    """Each ledger of a project: where it lives, where its copy does, its tables."""
+    return [
+        (project.path / relative, folder / project.key / Path(relative).name, tables)
         for relative, tables in RECORDS.get(project.key, {}).items()
     ]
-    return [*out, (LOGS / f"{project.key}.jsonl", home / "runs.jsonl", ())] if out else out
 
 
-def restore(folder: Path, projects: Iterable[Project], *, out: TextIO) -> int:
+def _bring(kept: Path, target: Path, tables: Sequence[str]) -> None:
+    left = [n for n in ("-wal", "-journal") if target.with_name(target.name + n).exists()]
+    if left:
+        raise OSError(f"旁边还有以前那份的 {target.name}{left[0]}，先把它挪开")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fresh = target.with_name(target.name + ".new")
+    fresh.unlink(missing_ok=True)
+    _copy(kept, fresh, tables)
+    if marks := _marks(kept):
+        _set_marks(target, marks[:1])
+    os.replace(fresh, target)
+
+
+def restore(
+    folder: Path, projects: Iterable[Project], *, out: TextIO, now: datetime | None = None
+) -> int:
     """Bring in the copies of records this machine does not have. One it has is never
-    replaced: when the copy knows more, that is said, and somebody has to choose."""
+    replaced: when the backup has been written to by another machine since, or knows more,
+    that is said, and somebody has to choose."""
+    now = now or datetime.now(timezone.utc)
+    if not folder.is_dir():
+        print(f"没有这个备份目录：{folder}。第一次用就先建好它", file=out)
+        for project in projects:
+            note_run(project.key, ["restore"], now, 1)
+        return 1
     status = 0
     for project in projects:
         if project.key == "nba":
             print(NBA, file=out)
             continue
-        for target, kept, tables in _records(folder, project):
-            if not kept.exists():
-                continue
+        log, kept_log = LOGS / f"{project.key}.jsonl", folder / project.key / RUNS
+        records = [r for r in _records(folder, project) if r[1].exists()]
+        if not records:
+            print(f"{project.key}：备份里还没有它的账本，从头开始记", file=out)
+            continue
+        bad = 0
+        for target, kept, tables in records:
             try:
-                left = [n for n in ("-wal", "-journal") if target.with_name(target.name + n).exists()]
-                if not target.exists() and left:
-                    raise OSError(f"旁边还有以前那份的 {target.name}{left[0]}，先把它挪开")
                 if not target.exists():
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    fresh = target.with_name(target.name + ".new")
-                    _copy(kept, fresh, tables)
-                    os.replace(fresh, target)
+                    _bring(kept, target, tables)
                     print(f"{project.key}：{target.name} 从备份取回来了", file=out)
                     continue
+                theirs, mine = _marks(kept)[:1], _marks(target)
                 here, there = _sizes(target, tables), _sizes(kept, tables)
-                if any(here[name] < count for name, count in there.items()):
+                fewer = any(here[name] < count for name, count in there.items())
+                if fewer or (theirs and theirs[0] not in mine):
                     print(
-                        f"{project.key}：这里的 {target.name} 比备份旧，没有动它。"
-                        "先把这一份改名留着，再取一次",
+                        f"{project.key}：这里的 {target.name} 不是接着备份里那份写的，没有动它。"
+                        f"先把它和旁边的 {target.name}{MARK} 改名留着，再取一次",
                         file=out,
                     )
-                    status = 1
+                    bad = 1
             except (OSError, sqlite3.Error) as error:
                 print(f"{project.key}：{target.name} 没取回来：{error}", file=out)
-                status = 1
+                bad = 1
+        if kept_log.exists() and not log.exists():
+            try:
+                _bring(kept_log, log, ())
+            except OSError as error:
+                print(f"{project.key}：运行记录没取回来：{error}", file=out)
+        status |= bad | _finish("restore", folder, project, bad, now, out)
     return status
 
 

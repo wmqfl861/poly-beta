@@ -16,7 +16,16 @@
 
 1. 停掉旧的定时任务，等正在跑的那一次结束。
 2. 旧账本先备份两份，一份放在两边都不会改到的地方。SQLite 的账本要连同旁边的 `-wal`、`-shm` 一起拷。
-3. 新地方在仓库根目录装一次：`python3 -m pip install -e ".[dev,soccer]"`，再跑 `poly doctor` 和 `poly verify`，两个都正常才往下走。
+3. 新地方在仓库根目录装一次，再跑两项检查，都正常才往下走：
+
+   ```bash
+   python3 -m venv .venv
+   .venv/bin/pip install -e ".[dev,soccer]"
+   .venv/bin/poly doctor
+   .venv/bin/poly verify
+   ```
+
+   用完就没的云端机器不用建 `.venv`，直接 `python3 -m pip install -e ".[dev,soccer]"`，下面的 `poly` 写成 `python3 poly.py`。
 
 账本不要放进这个公开仓库。`data/`、`reports/`、`logs/` 都已经被 Git 忽略。
 
@@ -29,21 +38,22 @@
 ```cron
 CRON_TZ=Asia/Shanghai
 5 */3 * * *   cd ~/poly-beta && .venv/bin/poly soccer scan
-35 10 * * *   cd ~/poly-beta && .venv/bin/poly soccer settle; .venv/bin/poly backup ~/poly-backup soccer
+35 10 * * *   cd ~/poly-beta && { .venv/bin/poly soccer settle; .venv/bin/poly backup ~/poly-backup soccer; }
 0 11 * * *    cd ~/poly-beta && .venv/bin/poly health
 ```
 
-**每次都从空机器开始的云端任务**：一次做完，账本从备份取、最后放回去。`备份目录` 换成会留下来的目录。
+**每次都从空机器开始的云端任务**：一次做完，账本从备份取、最后放回去。`备份目录` 换成会留下来的目录，放在仓库外面，第一次先手动建好。
 
 ```bash
-python3 poly.py restore 备份目录 soccer &&
+python3 poly.py restore 备份目录 soccer || exit 1
 python3 poly.py soccer scan
 python3 poly.py soccer settle
 python3 poly.py backup 备份目录 soccer
 python3 poly.py health
 ```
 
-- `restore` 没成功就不要扫描，否则会从一份空账本重新开始。
+- `restore` 没成功就停，不要扫描，否则会从一份空账本重新开始。
+- 中间哪一步没跑好，最后的 `health` 都会说出来，退出码是 1。`backup` 没成功时，这一次的记录只在这台机器上，要趁它还在时补一次。
 - 只能有一个这样的任务。两个同时跑，后放回去的那份会被拒绝，那一次的记录就丢了。
 - 每 3 小时一次就够，最少每天 4 次。间隔定下来就不要常改，它会影响在什么价格上记单。
 - 第一次运行后看“没用上”那一行。胜平负报价不全、大小球报价不够是正常的；如果几乎所有比赛都没用上，说明接口的格式和开发时不一样，先别往下跑。
@@ -60,7 +70,7 @@ python3 poly.py health
    python3 poly.py nba routine 报告目录 备份目录
    ```
 
-   开头应当看到 `restored data/nbapoly.sqlite from the backup`，结尾有报告路径。
+   开头应当看到 `restored data/nbapoly.sqlite from the backup`，结尾有报告路径，退出码是 0。
 4. 打开新的 `模拟盘账本.md`，和旧的比：旧规则的记录数不能变少，已结算的盈亏要相同，延期比赛除外（以前按错的时间找比分）。
 5. 没问题就把定时任务改成这条命令。原来带 `--daily` 的那一次照样带。
 
@@ -92,5 +102,5 @@ NBA 和足球新程序可以放在同一个定时任务里，一个接一个跑�
 ## 平时看什么
 
 - `poly results`：所有项目用同一把尺子算的成绩。
-- `poly health`：哪条命令上次没跑好、哪条很久没跑。有问题时退出码是 1，可以接提醒。
+- `poly health`：哪条命令上次没跑好、哪条很久没跑、中间断过多久。有问题时退出码是 1，可以接提醒。跑了至少两天才看得出平常的间隔。
 - `poly soccer report`、`poly nba review`：单个项目的细账。

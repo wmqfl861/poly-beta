@@ -23,3 +23,6 @@ projects/*/config.yaml
 *.sqlite-wal
 *.sqlite-shm
 *.db
+*.sqlite.*
+*.db.*
+*.mark

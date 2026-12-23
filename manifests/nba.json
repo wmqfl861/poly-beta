@@ -5,7 +5,7 @@
   "scripts/backup_db.py": "6edad63601d035695d49a241463d2350e44721058decdd997d237bcfce503b1f",
   "scripts/early_totals.py": "253a139a2aebfbf67d2e113c2acb919cb160060900817059d15c3c0d6d2db9c7",
   "scripts/market_check.py": "da6deebbc5611b0ab567848a9ead8c68f25f5582f110c7878d63268483618b3a",
-  "scripts/routine_scan.sh": "e33c1480a9916079c940ad1446b5fd8c1d10488787bba126857c26a8ac54895f",
+  "scripts/routine_scan.sh": "0bc149010db695d1f7697c11ecbb30c33db0c7af119396af3701086ff803c429",
   "scripts/void_calls.py": "8f868c0c8033f0304d6455008385436f25bb692d933e7fb83e3dee111df248d1",
   "src/nbapoly/__init__.py": "1c8248b208d56af5681bfa708bfff741a606390a915f6af3f6bfeefaadda7539",
   "src/nbapoly/__main__.py": "05d837601de8c09e3d4dd4dbd758887881988fa1a0c9ee7b3a5c4fbc0eb9bba1",

@@ -185,7 +185,7 @@ def test_a_run_takes_each_step_in_order_and_ends_with_the_report(tmp_path):
 
 def test_a_failed_scan_still_ends_with_the_report_lines(tmp_path):
     result = run(tmp_path, fail=("scan",))
-    assert result.status == 0
+    assert result.status == 1
     assert "scan failed:" in result.lines
     assert "scan failed: Traceback (most recent call last)" in result.lines
     first = ending(result)
@@ -195,7 +195,7 @@ def test_a_failed_scan_still_ends_with_the_report_lines(tmp_path):
 
 def test_failures_are_named_and_the_run_goes_on(tmp_path):
     result = run(tmp_path, fail=("ingest", "morale collect", "morale score", "ledger"))
-    assert result.status == 0
+    assert result.status == 1
     for prefix in ("ingest failed:", "news collection failed:", "news scoring failed:"):
         assert prefix in result.lines
     assert "ledger failed:" in result.lines

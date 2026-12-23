@@ -54,33 +54,21 @@ def test_england(tmp_path):
         "stake_usd": 41.2, "fee_per_share": 0.012, "closing_price": 0.43, "filled_size": 50.0, "pnl": 29.4,
         "settled_utc": "2026-12-21",
     }  # fmt: skip
-    db.insert_rows("orders", [{"order_ref": "a", **order}, {"order_ref": "b", **order, "pnl": None}])
-    record = {
-        "batch_id": "x", "match_key": "m1", "token_id": "t1", "scheme": "base", "code_version": "1.2.0+ab",
-        "kickoff_utc": "2026-12-20T15:00:00+00:00",
-    }  # fmt: skip
-    looks = [
-        ("19T16:00", "decision", 0.5, 0.39, 0.41),
-        ("19T17:00", "decision", 0.6, 0.45, 0.47),  # the second decision, and too soon for a second look
-        ("20T14:00", "post_lineup", 0.5, 0.40, 0.42),
-        ("20T14:55", "close", None, 0.42, 0.44),
-        ("20T14:40", "pre_close", None, 0.52, 0.54),
-    ]
+    kind = {"engine_version": "1.2", "fill_rule": "trade"}
     db.insert_rows(
-        "shadow_records",
+        "orders",
         [
-            {**record, "record_id": at, "created_utc": f"2026-12-{at}:00+00:00", "kind": kind, "p_model": p,
-             "bid": bid, "ask": ask}
-            for at, kind, p, bid, ask in looks
+            {"order_ref": "a", **order, **kind},
+            {"order_ref": "b", **order, **kind, "pnl": None},
+            {"order_ref": "c", **order, "engine_version": "1.1", "fill_rule": "touch"},
         ],
-    )  # fmt: skip
+    )
     getattr(db, "close", lambda: None)()
     bets, views, _ = read("england", path)
-    (bet,) = bets
+    assert [b.rule for b in bets] == ["引擎 1.2 trade", "引擎 1.1 touch"] and not views
+    bet = bets[0]
     assert bet.cost == pytest.approx(0.412) and bet.stake == pytest.approx(20.6) and bet.close == 0.43
-    (view,) = views
-    assert (view.rule, view.fair, view.when) == ("1.2.0 base", 0.5, "2026-12-20T15:00:00+00:00")
-    assert (view.mid, view.later, view.close) == pytest.approx((0.40, 0.41, 0.43)) and bet.when == "2026-12-21"
+    assert bet.when == "2026-12-21"
 
 
 def test_spain(tmp_path):
@@ -94,16 +82,25 @@ def test_spain(tmp_path):
     }  # fmt: skip
     store.insert("bets", bet)
     store.insert("bets", {**bet, "status": "void", "pnl": 0})
+    store.insert("bets", {**bet, "settle_mismatch": 1})
+    store.insert("bets", {**bet, "tag": "disagree"})
     quote = {
         "match_key": "m1", "token_id": "t", "is_first": 1, "q": 0.5, "close_mid": 0.42, "strategy": "s1223",
-        "settled_at": "2026-12-21T09:00:00+00:00",
+        "settled_at": "2026-12-21T09:00:00+00:00", "kickoff": "2026-12-20T20:00:00+00:00",
     }  # fmt: skip
     for hour, bid, ask in ((9, 0.2, 0.6), (10, 0.39, 0.41), (12, 0.40, 0.42), (14, 0.41, 0.43)):
         store.insert("quotes", {**quote, "created": f"2026-12-20T{hour:02d}:00:00+00:00", "bid": bid, "ask": ask})
     store.insert("quotes", {**quote, "token_id": "u", "created": "2026-12-20T10:00:00+00:00", "bid": 0.4, "ask": 0.42})
+    # A second look half a day later, or in the last hour, leaves out what came before it.
+    for token, first, second in (("v", "19T10", "20T10"), ("w", "20T10", "20T19")):
+        for at in (first, second):
+            created = f"2026-12-{at}:30:00+00:00"
+            store.insert("quotes", {**quote, "token_id": token, "created": created, "bid": 0.4, "ask": 0.42})
     store.insert("quotes", {**quote, "token_id": "other side", "is_first": 0, "created": "2026-12-20T10:00:00+00:00"})
     bets, views, _ = read("spain", path)
-    assert [(b.rule, b.cost, b.profit) for b in bets] == [("s1223 吃单", pytest.approx(0.412), 11.76)]
+    assert [(b.rule, b.cost, b.profit) for b in bets] == [
+        ("s1223 吃单", pytest.approx(0.412), 11.76), ("s1223 吃单 大分歧", pytest.approx(0.412), 11.76),
+    ]  # fmt: skip
     # The wide book is no price, and what was only seen once says nothing.
     (view,) = views
     assert (view.fair, view.mid, view.later, view.close) == pytest.approx((0.5, 0.40, 0.42, 0.42))
@@ -114,17 +111,19 @@ def test_france(tmp_path):
 
     path = tmp_path / "f.sqlite"
     conn = Store(path).conn
-    names = "policy, match_key, token_id, eff_price, stake, close_mid, pnl_flat, pnl, settled_at, sample, shadow"
-    marks = ", ".join("?" * 11)
+    names = "policy, match_key, token_id, eff_price, stake, close_mid, pnl_flat, pnl, settled_at, sample, shadow, close_src"
+    marks = ", ".join("?" * 12)
     for policy, token, sample, shadow in (("last", "A", "2026-12-23", 0), ("first", "A", "2026-12-23", 0), ("last", "B", None, 1)):
         conn.execute(
             f"INSERT INTO ledger({names}) VALUES({marks})",
-            (policy, "m1", token, 0.412, 5, 0.43, 1.43, 7.1, "2026-12-24", sample, shadow),
+            (policy, "m1", token, 0.412, 5, 0.43, 1.43, 7.1, "2026-12-24", sample, shadow,
+             "last_scan" if shadow else "pm_1m"),
         )
     conn.commit()
     bets, _, _ = read("france", path)
     assert [b.rule for b in bets] == ["2026-12-23 推荐", "旧账本 影子"]
     assert bets[0].stake == 1 and bets[0].profit == 1.43  # flat stakes, one entry policy
+    assert [b.close for b in bets] == [0.43, None]  # the last scan's middle is not yet the close
 
 
 def test_germany(tmp_path):
@@ -171,7 +170,8 @@ def test_nba_asks_its_own_ledger(tmp_path):
 
     path = tmp_path / "n.sqlite"
     Store(path).close()
-    assert read("nba", path) == ([], [], 0)
+    before = path.read_bytes()
+    assert read("nba", path) == ([], [], 0) and path.read_bytes() == before
     assert {"规则", "比赛代码", "每份成本", "金额", "盈亏", "收盘价"} <= set(CSV_COLUMNS)
 
 
