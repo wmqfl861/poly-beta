@@ -6,6 +6,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from nbapoly import ledger
 from nbapoly.store import Store
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "void_calls.py"
@@ -41,6 +42,8 @@ def archive(path: Path) -> Path:
         call("own-total", "coming", coming, bet=True),
         call("players-3pt", "coming", coming, bet=True),
         call("players-3pt", "later", coming + timedelta(hours=1), bet=False),
+        call("players-total-4pt", "played", played, bet=True),
+        call("players-total-4pt", "coming", coming, bet=True),
         # a stopped rule's record of a game still to come stays as it is
         call("paper-1pt", "coming", coming, bet=False),
     ]
@@ -81,6 +84,7 @@ def test_the_games_not_started_move_whole_to_tables_of_their_own(tmp_path):
         ("own-total", "coming"),
         ("players-3pt", "coming"),
         ("players-3pt", "later"),
+        ("players-total-4pt", "coming"),
     ]
     assert sorted(p["game"] for p in players) == ["coming", "later"]
     # What stays: the games that have started, and the stopped rule's record.
@@ -89,6 +93,7 @@ def test_the_games_not_started_move_whole_to_tables_of_their_own(tmp_path):
         ("own-total", "played"),
         ("paper-1pt", "coming"),
         ("players-3pt", "played"),
+        ("players-total-4pt", "played"),
     ]
     assert rows(path, "SELECT game FROM player_calls") == [("played",)]
     # Every column comes along, then when and why.
@@ -106,6 +111,7 @@ def test_the_next_scan_sees_the_voided_games_as_never_recorded(tmp_path):
     with Store(path) as store:
         assert set(store.totals_b_calls("players-3pt")) == {"played"}
         assert set(store.totals_b_calls("own-total")) == {"played"}
+        assert set(store.totals_b_calls("players-total-4pt")) == {"played"}
         assert set(store.player_calls()) == {"played"}
 
 
@@ -129,9 +135,14 @@ def test_a_dry_run_changes_nothing_and_a_second_void_adds_to_the_first(tmp_path,
     assert [(c["rule"], c["game"]) for c in calls] == [("own-total", "coming")]
     assert players == []
     assert rows(path, "SELECT reason, COUNT(*) FROM voided_totals_b_calls GROUP BY reason") == [
-        ("first", 4),
+        ("first", 5),
         ("second", 1),
     ]
+
+
+def test_every_rule_still_recording_is_voided_under_the_ledgers_name():
+    recording = {rule: name for rule, (name, state, _) in ledger.RULES.items() if state == "在记"}
+    assert void_calls.NAMES == recording and set(void_calls.RULES) == set(recording)
 
 
 def test_nothing_to_void_makes_no_tables(tmp_path):

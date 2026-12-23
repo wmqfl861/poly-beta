@@ -50,7 +50,9 @@ def config_hash(ctx, scheme: str) -> str:
         payload["betting"] = {k: bet.get(k) for k in D_BETTING_KEYS}
     if scheme == ADJ:
         llm = ctx.cfg.get("llm", {}) or {}
-        payload["llm_model"] = llm.get("model") or ctx.cfg.env("LLM_MODEL")
+        # 实际会用的服务商和模型：没设 LLM_MODEL 时按服务商的默认值算，不能记成“没有模型”
+        eff = ctx.cfg.llm_settings()
+        payload["llm_provider"], payload["llm_model"] = eff["provider"], llm.get("model") or eff["model"]
     return hashlib.sha1(json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:12]
 
 
@@ -136,6 +138,8 @@ def record_forecasts(ctx, kind: str, lg: str, lc: dict, g, dc, cards, players, t
     p_book_of = (lambda s: prob(m_book, s)) if m_book is not None else None
     extra = {"lineups": sorted(lu) if lu else [], "n_adjust_items": len(fc.items), "pricing": fc.pricing,
              "book_snapshot": (mk or {}).get("snapshot_utc")}
+    if getattr(dc, "data_warning", None):
+        extra["data_warning"] = dc.data_warning
     rows = _base_rows(ctx, kind, BASE, lg, g, now, dc, lb, dc.rho, lambda s: prob(m_base, s), books, p_book_of, extra)
     rows += _base_rows(ctx, kind, ADJ, lg, g, now, dc, fc.lam_final, fc.rho, fc.prob, books, p_book_of, extra)
     ctx.db.insert_rows("shadow_records", rows)
@@ -152,7 +156,15 @@ def record_v1(ctx, kind: str, lg: str, g, dc_v1, books: dict, now: pd.Timestamp)
     return len(rows)
 
 
+def has_quotes(g, books: dict) -> bool:
+    """这场比赛至少有一个代币拿到了买价或卖价。"""
+    return any((bk := books.get(o.token_id)) is not None and (bk.bids or bk.asks) for _, o in _tokens(g))
+
+
 def record_close(ctx, lg: str, g, books: dict, now: pd.Timestamp, kind: str = "close") -> int:
+    if not has_quotes(g, books):      # 一个报价都没拿到就不记：记了会被当成“已完成”，这场比赛再也没有收盘价
+        log.warning("没有拿到盘口，%s 暂不记录，下次再试：%s", kind, g.match_key)
+        return 0
     rows = _base_rows(ctx, kind, MARKET, lg, g, now, None, None, None, None, books, None, {})
     ctx.db.insert_rows("shadow_records", rows)
     return len(rows)
@@ -196,6 +208,9 @@ def decision_batch(ctx, leagues=None, now: pd.Timestamp | None = None, refit: bo
         books = pm_api.fetch_books([o.token_id for g in games for _, o in _tokens(g)])
         n = 0
         for g in games:
+            if not has_quotes(g, books):       # 没有盘口的决策记录算不出和市场的差，也会挡住重跑
+                log.error("没有拿到盘口，决策记录跳过（重跑这条命令会补）：%s", g.match_key)
+                continue
             try:
                 n += record_forecasts(ctx, "decision", lg, lc, g, dc, cards, players, team_games, injuries, rest, books, now)
                 if dc_v1 is not None:
@@ -240,6 +255,9 @@ def session_tick(ctx, leagues=None, now: pd.Timestamp | None = None) -> dict:
             players, team_games, injuries = runner._league_players(ctx, lg, lc)
             rest = runner.last_match_dates(ctx) if ctx.cfg.env("FOOTBALL_DATA_ORG_TOKEN") else {}
             for g in to_lineup:
+                if not has_quotes(g, books):
+                    log.warning("没有拿到盘口，post_lineup 暂不记录，下次再试：%s", g.match_key)
+                    continue
                 try:
                     out["post_lineup"] += record_forecasts(ctx, "post_lineup", lg, lc, g, dc, cards, players,
                                                            team_games, injuries, rest, books, now)

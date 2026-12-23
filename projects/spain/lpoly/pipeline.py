@@ -13,7 +13,7 @@ import pandas as pd
 
 from .betting import review as rv
 from .betting.decide import Candidate, apply_day_cap, evaluate, fee_per_share, size_match
-from .config import secret
+from .config import resolve_seasons, secret
 from .data.espn import ESPN
 from .data.football_data import FootballData, memberships
 from .data.football_data_org import FootballDataOrg
@@ -86,7 +86,7 @@ def _same_direction(a: dict, b: dict, home: str, away: str) -> bool:
 
 class Pipeline:
     def __init__(self, cfg: dict):
-        self.cfg = cfg
+        self.cfg = resolve_seasons(cfg)
         p = cfg["paths"]
         self.http = Http(p["cache_dir"], cfg["http"]["timeout_sec"], cfg["http"]["user_agent"])
         self.http.set_min_interval("site.api.espn.com", 0.4)
@@ -422,6 +422,24 @@ class Pipeline:
             log.warning("模型已 %d 天没更新（拟合日期 %s），先运行 fit", age,
                         min((m.fit_date for m in out.values() if m.fit_date), default="?"))
             self.health.append(f"模型已 {age} 天没更新")
+        self.health += self.stale_results()
+        return out
+
+    def stale_results(self, now=None) -> list[str]:
+        """赛季进行中（8 月下旬到次年 5 月底）某个级别的最新赛果太旧：模型每晚照常重拟合，看上去是新的，
+        其实少了最近几轮。返回要提示的话，空列表 = 正常。"""
+        today = pd.Timestamp(now or datetime.now(UTC).date())
+        days = int(self.cfg["history"].get("stale_days") or 0)
+        if days <= 0 or today.month in (6, 7) or (today.month == 8 and today.day < 29):
+            return []
+        if self._results is None and not self.results_path.exists():
+            return []                       # 还没下载过赛果：fit 自己会报错，这里不为了提示去联网
+        res = self.results()
+        out = []
+        for div in self.divs:
+            last = pd.to_datetime(res.loc[res["div"] == div, "date"]).max() if len(res) else pd.NaT
+            if pd.isna(last) or (today - last).days > days:
+                out.append(f"{div} 的最新赛果停在 {'（没有）' if pd.isna(last) else last.date()}，超过 {days} 天没更新")
         return out
 
     def report_meta(self) -> dict:

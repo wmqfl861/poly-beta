@@ -34,6 +34,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from engpoly import __version__
+
 # ---------------------------------------------------------------- 登记里写死的数值（不读配置）
 SPREAD_MAX = 0.04                 # 第 3 节：价差 > 4 分排除
 PRE_CLOSE_WINDOW_MIN = 30.0       # 收盘价回退：开球前 30 分钟内最后一条价差合格的 pre_close
@@ -216,10 +218,18 @@ def _mid_spread(df: pd.DataFrame) -> pd.DataFrame:
     return df.assign(bid=bid, ask=ask, mid=(bid + ask) / 2, spread=ask - bid)
 
 
-def load_records(db) -> tuple[pd.DataFrame, pd.DataFrame]:
+def in_current_sample(code_version, version: str = __version__) -> bool:
+    """这条预测属不属于当前样本。主版本号（“+”前面）一变就是新样本，旧版本记下的预测不混进来；
+    “+”后面的代码指纹只用来查是哪份代码。没有版本的记录（测试里的合成数据）算当前样本。"""
+    return code_version is None or code_version != code_version or str(code_version).split("+", 1)[0] == version
+
+
+def load_records(db, *, all_versions: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
     cols = ("record_id, created_utc, kind, scheme, league, match_key, home, away, kickoff_utc, kickoff_source, "
-            "token_id, family, sel_kind, sel_side, sel_line, p_model, bid, ask")
+            "token_id, family, sel_kind, sel_side, sel_line, p_model, bid, ask, code_version")
     recs = db.query(f"SELECT {cols} FROM shadow_records")
+    if not all_versions and len(recs):         # 收盘价是市场的，哪个版本记的都能用；预测只用当前样本的
+        recs = recs[(recs["kind"].isin(["close", "pre_close"])) | recs["code_version"].map(in_current_sample).astype(bool)]
     res = db.query("SELECT match_key, hg, ag FROM shadow_results")
     recs = _mid_spread(recs).assign(t=lambda d: _utc(d["created_utc"]), ko=lambda d: _utc(d["kickoff_utc"]),
                                     sel_line=lambda d: pd.to_numeric(d["sel_line"], errors="coerce"),

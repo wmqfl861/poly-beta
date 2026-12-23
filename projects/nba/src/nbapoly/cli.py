@@ -18,6 +18,7 @@ python -m nbapoly gate1 run              # gate 1 in full: lines, tuning, the sc
 python -m nbapoly players stints         # cut every game into stints of one five against another
 python -m nbapoly players ratings        # every player's rating now (net points per 100 possessions)
 python -m nbapoly players test           # the player model's registered test, on the scans' records
+python -m nbapoly players totals         # the same for its game totals (over/under)
 python -m nbapoly morale collect         # keep the latest news of all 30 teams
 python -m nbapoly morale score           # have GLM score the news not yet scored (needs the key)
 python -m nbapoly morale test            # the morale index's registered tests
@@ -131,8 +132,8 @@ def _parser() -> argparse.ArgumentParser:
     scan_cmd.add_argument(
         "--players",
         action="store_true",
-        help="同时算球员模型：每场的净胜分、胜率和每名球员缺阵的影响，记录并记模拟盘"
-        "（模型和 Polymarket 差 3 分以上就跟模型；要用历史数据库和伤病报告库）",
+        help="同时算球员模型：每场的净胜分、胜率、总分和每名球员缺阵的影响，记录并记模拟盘"
+        "（让分差 3 分以上、大小球差 4 分以上就跟模型；要用历史数据库和伤病报告库）",
     )
     scan_cmd.add_argument(
         "--no-player-news",
@@ -307,14 +308,17 @@ def _parser() -> argparse.ArgumentParser:
     )
     players_cmd.add_argument(
         "action",
-        choices=("stints", "ratings", "test", "versions"),
+        choices=("stints", "ratings", "test", "totals", "versions"),
         help="stints 把比赛切成上场五人段（只切新比赛）；ratings 列出现在的球员评分；"
         "test 按 docs/preregistration/players.md 检验扫描记下的比赛；"
+        "totals 按 docs/preregistration/players-total.md 检验球员模型的大小球；"
         "versions 按 docs/preregistration/with-players.md 比较之前三条规则和它们加入球员模型的版本",
     )
     players_cmd.add_argument("--history", default=DEFAULT_HISTORY_DB, help="历史数据库文件路径")
     players_cmd.add_argument("--stints", default=DEFAULT_STINTS_DB, help="上场五人段数据库")
-    players_cmd.add_argument("--db", default=DEFAULT_DB, help="扫描数据库（test、versions 用）")
+    players_cmd.add_argument(
+        "--db", default=DEFAULT_DB, help="扫描数据库（test、totals、versions 用）"
+    )
     players_cmd.add_argument("--team", default=None, help="ratings 只列这支球队，如 lal")
     players_cmd.add_argument("--top", type=int, default=30, help="ratings 列几名（默认 30）")
     players_cmd.add_argument("--rebuild", action="store_true", help="stints 全部重切")
@@ -323,14 +327,14 @@ def _parser() -> argparse.ArgumentParser:
         dest="first",
         type=date.fromisoformat,
         default=None,
-        help="test、versions 的第一个比赛日",
+        help="test、totals、versions 的第一个比赛日",
     )
     players_cmd.add_argument(
         "--to",
         dest="last",
         type=date.fromisoformat,
         default=None,
-        help="test、versions 的最后一个比赛日",
+        help="test、totals、versions 的最后一个比赛日",
     )
 
     morale_cmd = commands.add_parser(
@@ -833,6 +837,7 @@ def _scan(
                     ZoneInfo(args.tz),
                     run.views,
                     run.problem,
+                    context=run.context,
                     news=run.news,
                     rosters=run.rosters,
                     unloaded=run.unloaded,
@@ -1386,6 +1391,7 @@ def _players_section(
     views: Mapping[str, tuple[Any, Any]],
     problem: str | None,
     *,
+    context: Any = None,
     news: Any = None,
     rosters: Any = None,
     unloaded: Sequence[Any] = (),
@@ -1395,7 +1401,10 @@ def _players_section(
     """The player model at this scan, as a report section, and how many new paper bets.
 
     Every game in the window is shown as the model sees it now; games are
-    recorded once (kept in the scan database) and not recorded again. ``news``
+    recorded once (kept in the scan database) and not recorded again, under
+    the rule on spreads and the one on game totals (:func:`_player_totals`),
+    whose bets are counted together. ``context`` is what the views were
+    worked out from (``liveplayers.Context``). ``news``
     is what the AI read of the injury news (``newsplay.Readings``), ``rosters``
     what the rosters read at the scan changed (``liveplayers.Rosters``);
     ``unloaded``, ``schedule_problem`` and ``report_used`` are :class:`_PlayerRun`'s.
@@ -1412,6 +1421,7 @@ def _players_section(
     shown = {slug: view for slug, view in views.items() if slug in inside}
     calls: list[Any] = []
     waiting = 0
+    modelled = bool(window) and problem is None
     if not window:
         problem = None
     elif problem is None:
@@ -1449,7 +1459,60 @@ def _players_section(
         schedule_problem=schedule_problem,
         report_used=report_used,
     )
-    return section, sum(1 for call in calls if call.bet is not None)
+    bets = sum(1 for call in calls if call.bet is not None)
+    if modelled:
+        totals, on_totals = _player_totals(args, window, snap, store, tz, shown, context)
+        section, bets = f"{section}\n\n{totals}", bets + on_totals
+    return section, bets
+
+
+def _player_totals(
+    args: argparse.Namespace,
+    window: Sequence[Any],
+    snap: Any,
+    store: Store | None,
+    tz: Any,
+    views: Mapping[str, tuple[Any, Any]],
+    context: Any,
+) -> tuple[str, int]:
+    """The player model's rule on game totals (``playertotals``): its part of the section, and new bets.
+
+    With ``--own`` the model's totals are those the scan was priced from;
+    without, they are worked out here. A game whose total fails waits for a
+    later scan.
+    """
+    from . import liveplayers, ownmodel, playertotals
+
+    owns: dict[str, Any] = {g.game.slug: g.own.own for g in window if g.own is not None}
+    for slug, (_game, view) in views.items():
+        if slug in owns or args.own:
+            continue
+        try:
+            owns[slug] = ownmodel.from_view(view, liveplayers.points(context, view))
+        except BlockedHost:
+            raise
+        except Exception:  # noqa: BLE001 - one game's trouble must not stop the others
+            continue
+    earlier = store.totals_b_calls(playertotals.RULE) if store is not None else {}
+    calls: list[Any] = []
+    waiting, problem = 0, None
+    try:
+        calls, waiting = playertotals.make_calls(
+            window,
+            snap.markets,
+            snap.books,
+            owns,
+            snap.taken_at,
+            earlier,
+            Settings(bankroll=args.bankroll),
+        )
+    except Exception as exc:  # noqa: BLE001 - the rest of the scan must still come out
+        problem = f"{type(exc).__name__}: {exc}"
+    if store is not None:
+        for call in calls:
+            store.record_totals_b_call(call, playertotals.RULE)
+    text = playertotals.markdown(window, owns, calls, earlier, tz, waiting=waiting, problem=problem)
+    return text, sum(1 for call in calls if call.bet is not None)
 
 
 def _with_players_sections(
@@ -1674,6 +1737,8 @@ def _players(args: argparse.Namespace, out: TextIO, now: datetime) -> int:
                 file=out,
             )
         return 0
+    if args.action == "totals":
+        return _players_totals_test(args, out)
     # test, versions
     from . import liveplayers, recordtest
     from .livespreads import logged_bets
@@ -1725,6 +1790,25 @@ def _players(args: argparse.Namespace, out: TextIO, now: datetime) -> int:
                 last,
                 earlier_play={row.game for row in rows if row.game not in later},
             )
+    print(text, file=out)
+    return 0
+
+
+def _players_totals_test(args: argparse.Namespace, out: TextIO) -> int:
+    """The registered test of the player model's game totals (docs/preregistration/players-total.md)."""
+    from . import playertotals
+
+    if not Path(args.db).exists():
+        print(f"{args.db} 还不存在。", file=out)
+        return 1
+    with Store(args.db) as store:
+        began = playertotals.first_day(store)
+        if began is None:
+            print("扫描库里还没有球员模型大小球的记录（定时扫描带 --players 之后才有）。", file=out)
+            return 0
+        text = playertotals.check_markdown(
+            store, args.first or began, args.last or playertotals.last_day(began)
+        )
     print(text, file=out)
     return 0
 
@@ -2162,12 +2246,13 @@ def _review(args: argparse.Namespace, out: TextIO) -> int:
         spreads_text = (
             livespreads.results_markdown(store, spreads, ZoneInfo(args.tz)) if spreads else None
         )
-        from . import liveplayers, withplayers
+        from . import liveplayers, playertotals, withplayers
 
         players = store.totals_b_calls(liveplayers.RULE)
         players_text = (
             liveplayers.results_markdown(store, players, ZoneInfo(args.tz)) if players else None
         )
+        player_totals_text = playertotals.results_markdown(store, ZoneInfo(args.tz))
         first_players_text = (
             withplayers.first_results_markdown(store, ZoneInfo(args.tz), since)
             if store.rule_bets(withplayers.FIRST_RULE)
@@ -2185,6 +2270,8 @@ def _review(args: argparse.Namespace, out: TextIO) -> int:
         print("\n" + spreads_text, file=out)
     if players_text is not None:
         print("\n" + players_text, file=out)
+    if player_totals_text is not None:
+        print("\n" + player_totals_text, file=out)
     if first_players_text is not None:
         print("\n" + first_players_text, file=out)
     if totals_players_text is not None:

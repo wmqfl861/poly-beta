@@ -48,6 +48,7 @@ def test_log_file_written_with_run_id(tmp_path, clean_logging):
 def test_last_scan_has_observability_keys(tmp_path, monkeypatch, clean_logging):
     setup_logging(False, tmp_path, "scan")
     cfg = load_config(None)
+    cfg["model"]["residual"]["required"] = False  # 测试里没有训练好的修正层，只用统计核心
     cfg["data_dir"] = str(tmp_path)
     cfg["leagues"] = ["F1"]
     monkeypatch.setattr(runner, "Espn", NoEspn)

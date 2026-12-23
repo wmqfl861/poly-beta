@@ -35,7 +35,9 @@ which the model can be worked out and Polymarket's main spread can be read
 from books quoted within 4 cents; ``docs/preregistration/players.md`` says
 how the records are tested. Calibration and the spread were set on games
 before 2026-12-07 (``docs/results/players.md``) and are not refitted during
-the test.
+the test. The paper rule here bets spreads; the model's expected total
+(:func:`points`) has a rule of its own on game totals since 2026-12-22
+(:mod:`nbapoly.playertotals`).
 """
 
 from __future__ import annotations
@@ -605,8 +607,11 @@ KELLY = 0.125
 MAX_BET = 0.01
 #: The rule a call is made under, kept with it in the scan database's ``totals_b_calls``.
 RULE = "players-3pt"
+#: The part of the report's section on this rule; game totals have one of their own
+#: (:mod:`nbapoly.playertotals`).
+SPREADS_HEADING = "### 让分"
 #: The review's heading.
-REVIEW_HEADING = "## 球员模型模拟盘的成绩（只记录，不建议下注）"
+REVIEW_HEADING = "## 球员模型让分模拟盘的成绩（只记录，不建议下注）"
 
 
 def in_window(start: datetime, now: datetime) -> bool:
@@ -901,7 +906,8 @@ def markdown(
     schedule_problem: str | None = None,
     report_used: ReportUsed | None = None,
 ) -> str:
-    """The scan report's section: every game in the window as the model sees it, and the calls.
+    """The scan report's section: every game in the window as the model sees it, and the spreads'
+    calls (the totals' follow it: :func:`nbapoly.playertotals.markdown`).
 
     ``news`` (:class:`nbapoly.newsplay.Readings`) adds what the AI read of the injury news,
     ``rosters`` (:class:`Rosters`) who the rosters read at the scan moved. ``unloaded``
@@ -912,7 +918,8 @@ def markdown(
     out = [HEADING, ""]
     out.append(
         "**只记录，不是下注建议。** 球员模型给每名球员一个评分（他在场时球队每 100 回合多赢几分），"
-        "按今晚谁能打、各打多久加起来，算出主队净胜分和胜率；“缺阵”是这名球员按平时分钟上场、"
+        "按今晚谁能打、各打多久加起来，算出主队净胜分、胜率和两队总分；"
+        "让分和大小球各记一条模拟盘，见下面。“缺阵”是这名球员按平时分钟上场、"
         "比他不上场，球队少赢几分、胜率低几个百分点。上场概率先看伤病新闻（AI 读，见下面），"
         "没有新消息时按官方伤病报告和最近的比赛。"
     )
@@ -972,6 +979,7 @@ def markdown(
         out.append("")
         if news is not None:
             out += news_markdown(views, news, tz)
+    out += [SPREADS_HEADING, ""]
     new_bets = [c for c in calls if c.bet is not None]
     if calls:
         out.append(f"这次新记录 {len(calls)} 场，其中 {len(new_bets)} 场记了模拟下注：")
@@ -1018,7 +1026,7 @@ def add_to_report(text: str, section: str, new_bets: int) -> str:
 
 
 def results_markdown(store: Any, calls: Mapping[str, Mapping[str, Any]], tz: tzinfo) -> str:
-    """The review's section on the rule: each bet with its closing price and result."""
+    """The review's section on the spreads rule: each bet with its closing price and result."""
     from .livespreads import logged_bets
     from .report import _bet_rows, _bets_summary, _table
     from .review import _Closing, _finals, _settle

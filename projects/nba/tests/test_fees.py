@@ -37,16 +37,29 @@ def test_schedule_is_read_from_the_market_object():
     assert FeeSchedule.from_gamma(market) == FeeSchedule(rate=0.05, exponent=1.0)
 
 
+def test_only_a_market_that_says_so_trades_free():
+    market = {"feesEnabled": False, "feeSchedule": {"exponent": 1, "rate": 0.05}}
+    assert FeeSchedule.from_gamma(market) == NO_FEE
+
+
 @pytest.mark.parametrize(
     "market",
     [
-        {"feesEnabled": False, "feeSchedule": {"exponent": 1, "rate": 0.05}},
-        {"feesEnabled": True, "feeSchedule": None},
         {},
+        {"feesEnabled": True},
+        {"feesEnabled": True, "feeSchedule": None},
+        {"feesEnabled": True, "feeSchedule": {"takerOnly": True}},
+        {"feeSchedule": {"exponent": 1, "rate": None}},
     ],
 )
-def test_market_without_fees_trades_free(market):
-    assert FeeSchedule.from_gamma(market) == NO_FEE
+def test_a_market_that_leaves_its_fees_out_is_charged_the_sports_rate(market):
+    # A field missing from the answer used to read as "free", 1.25 points of edge at 0.50.
+    assert FeeSchedule.from_gamma(market) == SPORTS
+
+
+def test_a_market_with_its_own_rate_is_charged_that():
+    market = {"feesEnabled": True, "feeSchedule": {"exponent": 1, "rate": 0.03}}
+    assert FeeSchedule.from_gamma(market) == FeeSchedule(rate=0.03)
 
 
 @pytest.mark.parametrize("price", [0.0, 1.0, -0.1, 1.2])

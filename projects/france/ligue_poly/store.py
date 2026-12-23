@@ -70,12 +70,13 @@ class Store:
         # ref_status = 有没有和博彩参考对照过（ok / missing；旧行为 NULL = 未记录）；
         # tier = 盘口分层 A/B/C；shadow / shadow_stake = 只因策略开关（白名单等）不推荐的影子份额与其假想金额
         for col, typ in (("outcome", "TEXT"), ("p_ref", "REAL"), ("flag", "INTEGER"), ("ref_status", "TEXT"),
-                         ("tier", "TEXT"), ("shadow", "INTEGER"), ("shadow_stake", "REAL")):
+                         ("tier", "TEXT"), ("shadow", "INTEGER"), ("shadow_stake", "REAL"),
+                         ("sample", "TEXT"), ("engine", "TEXT")):        # 样本编号；代码、参数、修正层的版本
             if col not in cols:
                 self.conn.execute(f"ALTER TABLE signals ADD COLUMN {col} {typ}")
         lcols = {r[1] for r in self.conn.execute("PRAGMA table_info(ledger)")}
         # 账本：shadow = 影子组（不推荐、假想下注）；reason = 入场那次扫描的结论（影子写明被哪个开关拦下）
-        for col, typ in (("shadow", "INTEGER"), ("reason", "TEXT")):
+        for col, typ in (("shadow", "INTEGER"), ("reason", "TEXT"), ("sample", "TEXT"), ("engine", "TEXT")):
             if col not in lcols:
                 self.conn.execute(f"ALTER TABLE ledger ADD COLUMN {col} {typ}")
         self.conn.commit()
@@ -137,19 +138,21 @@ class Store:
     def commit(self) -> None:
         self.conn.commit()
 
-    def save_signal(self, run_id: str, cand, order_payload: dict | None = None, commit: bool = True) -> None:
+    def save_signal(self, run_id: str, cand, order_payload: dict | None = None, commit: bool = True,
+                    sample: str | None = None, engine: str | None = None) -> None:
         """commit=False：先不提交（扫描时每场比赛的几十行一起提交一次，见 Store.commit）。"""
         d = cand.as_dict()
         self.conn.execute(
             "INSERT INTO signals (run_id, created_at, match_key, market, token_id, p_model, p_used, best_bid, best_ask,"
             " eff_price, ev, stake, shares, accepted, reason, order_payload, outcome, p_ref, flag, ref_status,"
-            " tier, shadow, shadow_stake)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " tier, shadow, shadow_stake, sample, engine)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (run_id, now_iso(), d["match"], d["market"], d["token_id"], d["p_model"], d["p_used"], d["best_bid"],
              d["best_ask"], d["eff_price"], d["ev"], d["stake_usdc"], d["shares"], int(d["accepted"]), d["reason"],
              json.dumps(order_payload, ensure_ascii=False) if order_payload else None,
              json.dumps(d.get("outcome") or {}, ensure_ascii=False), d.get("p_ref"), int(bool(d.get("flag"))),
-             d.get("ref_status"), d.get("tier"), int(bool(d.get("shadow"))), d.get("shadow_stake")),
+             d.get("ref_status"), d.get("tier"), int(bool(d.get("shadow"))), d.get("shadow_stake"),
+             sample, engine),
         )
         if commit:
             self.conn.commit()

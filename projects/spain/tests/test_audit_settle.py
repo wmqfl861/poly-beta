@@ -280,7 +280,7 @@ def test_quotes_written_and_clv_filled_on_settle(tmp_path):
     scan = pl.scan(preds, mode="paper")
     Q = pl.store.query("SELECT * FROM quotes")
     assert len(Q) >= 6 and {q["decision"] for q in Q} >= {"bet", "rejected"}      # 不只是下注的那个代币
-    assert all(q["strategy"] == "s1208" and q["kickoff"].endswith("+00:00") for q in Q)
+    assert all(q["strategy"] == pl.cfg["betting"]["strategy"] and q["kickoff"].endswith("+00:00") for q in Q)
     bet_q = [q for q in Q if q["decision"] == "bet"]
     assert len(bet_q) == 1 and bet_q[0]["token_id"] == scan["placed"][0].get("token_id", "hY")
     past_dt = datetime.now(UTC) - timedelta(hours=5)

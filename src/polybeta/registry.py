@@ -1,9 +1,10 @@
 """Every project in poly-beta: where it lives, how its own command line is started.
 
-Each project keeps its own code, tests and docs under ``projects/<key>/`` exactly as
-it was developed (several have registered forward tests whose code is frozen, so
-their insides are not rewritten here). What poly-beta adds on top is one entry
-point (``poly``), one install, one ``.env`` and one test command.
+Each project keeps its own code, tests and docs under ``projects/<key>/``. What
+poly-beta adds on top is one entry point (``poly``), one install, one ``.env`` and one
+test command. A forward test counts only while the code that made its forecasts stays
+the same, so a change to a project says which sample it ends and which one it starts
+(``sample`` below, ``docs/samples.md``).
 """
 
 from __future__ import annotations
@@ -56,8 +57,9 @@ class Project:
     settings: bool = False
     """Whether ``settings/<key>.yaml`` holds the settings its forward test runs with;
     ``poly setup`` copies it to the project's ``config.yaml``."""
-    frozen: str = ""
-    """What must not change, and until when (shown by ``poly verify``)."""
+    sample: str = ""
+    """The forward-test sample its code belongs to, and what starts another one
+    (shown by ``poly verify``)."""
 
     @property
     def path(self) -> Path:
@@ -76,14 +78,14 @@ PROJECTS: tuple[Project, ...] = (
         aliases=("nba-poly", "nbapoly", "basketball", "篮球"),
         entry=("-m", "nbapoly"),
         marker="src/nbapoly/__init__.py",
-        source="github.com/wmqfl861/nba-poly 分支 claude/updates @ 14c76bb（2026-12-16），加上 PR 16 @ 273b665（2026-12-18，在 nba-poly 里还没合并）",
+        source="github.com/wmqfl861/nba-poly 分支 claude/updates @ 397f3ec（2026-12-22，含 PR 16、PR 17），之后在 poly-beta 里改",
         shortcuts={
             "routine": ("bash", "scripts/routine_scan.sh"),
             "demo": ("python", "examples/offline_demo.py"),
         },
         requires=("numpy", "requests", "pdfplumber"),
-        frozen="own-model、players、news-morale 三个登记的检验到 2027-02-08 判定，"
-        "之前不改登记文件点名的常数、规则和记录时刻（docs/preregistration/）",
+        sample="own-model、players、news-morale 三个登记的检验到 2027-02-08 判定；"
+        "改登记文件点名的常数、规则或记录时刻（docs/preregistration/）就换一份样本",
     ),
     Project(
         key="england",
@@ -111,8 +113,7 @@ PROJECTS: tuple[Project, ...] = (
         leave=("IMPORT_INFO.md",),
         # Without it the registered base+adj configuration hashes to something else.
         defaults={"LLM_MODEL": "glm-5.3-flash"},
-        frozen="D 段前向检验按代码指纹和配置哈希认样本：engpoly/model、ai、data、research/shadow.py、"
-        "runner 里和预测有关的函数，以及 config 的 model、market、betting 等段都不能改（docs/D段登记.md）",
+        sample="engpoly.__version__ = 1.2.0；会改变预测的改动升一版，旧版本的影子记录不混进来评估",
     ),
     Project(
         key="spain",
@@ -136,7 +137,7 @@ PROJECTS: tuple[Project, ...] = (
         ),
         leave=("IMPORT_NOTES.md", "SHA256SUMS", "docs/audit/**", "forward_test/**"),
         settings=True,
-        frozen="模拟盘规则 s1214：模型和规则参数不改，改了就另起规则名重新计（评估口径约需 950 笔）",
+        sample="betting.strategy = s1223；会改变选单或结算的改动换一个编号",
     ),
     Project(
         key="germany",
@@ -168,7 +169,7 @@ PROJECTS: tuple[Project, ...] = (
         ),
         keep=("data/manual/**",),
         settings=True,
-        frozen="纸面记录按 RULESET 计样本，现行做法是用户定的规则，不经同意不改（转正要过 50 注和 200 注两关）",
+        sample="blpoly/paper.py 的 RULESET；改规则或结算就加一",
     ),
     Project(
         key="italy",
@@ -185,7 +186,7 @@ PROJECTS: tuple[Project, ...] = (
         # Its own server had both set. OpenBLAS picks other kernels otherwise, which moves
         # probabilities by some 5e-10 and fails the byte-for-byte comparison with v1.
         defaults={"OPENBLAS_CORETYPE": "Haswell", "OPENBLAS_NUM_THREADS": "1"},
-        frozen="纸面账本按规则名计样本：RULE_GEN 开关、门槛、时段和仓位都不改（50 / 100 / 200 个盘口的检查点）",
+        sample="账本里的规则名（RULE_GEN v2）；改门槛、时段或仓位就换名字",
     ),
     Project(
         key="france",
@@ -208,7 +209,7 @@ PROJECTS: tuple[Project, ...] = (
         requires=("numpy", "scipy", "pandas", "requests", "yaml", "sklearn"),
         leave=("IMPORT.md", "MANIFEST.sha256", "docs/AUDIT_PLAN.md", "forward_test/**"),
         settings=True,
-        frozen="前向账本三种口径并行，满 150 注才定主口径：模型、risk 段和白名单不改",
+        sample="ligue_poly.SAMPLE_ID = 2026-12-23；ledger 默认只算当前样本，--sample all 看全部",
     ),
 )
 

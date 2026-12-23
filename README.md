@@ -24,7 +24,7 @@ poly-beta/
     └── france/           法甲、法乙（包 ligue_poly）
 ```
 
-每个项目原样放在 `projects/<项目>/` 下，自己的代码、文档、`data/`、`reports/` 都在里面。好几个项目正在做事先登记的前向检验（比如 NBA 到 2027-02-08、英格兰 D 段按代码指纹核对），改它们的内部代码会让检验作废，所以没有动各项目的内部，只统一了外面这一层：安装、依赖、密钥、测试命令、入口和实盘保护。
+每个项目放在 `projects/<项目>/` 下，自己的代码、文档、`data/`、`reports/` 都在里面。安装、依赖、密钥、测试命令、入口和实盘保护是统一的。2026-12-23 起各项目的内部代码也在改，改了什么看 `CHANGELOG.md`；改动前的版本留在分支 `archive/before-optimization-2026-12-23`，照样能跑。
 
 ## 安装
 
@@ -69,7 +69,7 @@ poly nba --help                                               # 全部命令
 
 各命令的说明在 `projects/nba/README.md`。那份说明里的 `python -m nbapoly ...` 在这里写成 `poly nba ...`；它开头的 `pip install -e ".[dev]"` 改成在仓库根目录装一次。
 
-代码来自 nba-poly 的 `claude/updates`（14c76bb），加上还没合并的 PR 16（作废未开赛的模拟单、每场一条综合推荐）。和原仓库相比只少了打包文件 `pyproject.toml`、`.gitignore`，另外 README、`news-morale.md` 和 `morale.py` 的一处注释措辞不同，程序没有区别。
+代码从 nba-poly 的 `claude/updates`（397f3ec）同步过来，之后在这里继续改。
 
 ### 足球五个联赛
 
@@ -83,26 +83,28 @@ poly france watch --once               # 法国：update、fit、news、scan、w
 
 各命令的说明在各项目自己的 README 里，那里的 `engpoly ...`、`python main.py ...`、`python -m calcio_edge.cli ...`、`python -m ligue_poly ...` 在这里分别写成 `poly england ...`、`poly spain ...`、`poly italy ...`、`poly france ...`。
 
-德国、西班牙、法国的内置默认设置和现行前向检验的不一样（比如西班牙不带设置会把新单记成旧规则 s1208），所以第一次用之前先运行 `poly setup`；没运行时入口会提醒。法国的密钥填在 `projects/france/config.yaml` 里，这个文件不进仓库。
+德国、西班牙、法国第一次用之前先运行 `poly setup`，放好各自的 `config.yaml`；没运行时入口会提醒。法国的密钥填在 `projects/france/config.yaml` 里，这个文件不进仓库。
 
-代码来自 2026-12-22 各项目打好的包，程序一个字节没改，指纹都核对过。唯一的改动是法国的一个测试：它把日期写死在 12 月 19 日，之后运行必然失败，现在让它用同一个时钟。
+代码来自 2026-12-22 各项目打好的包，之后的改动看 `CHANGELOG.md`。
 
 这些没有放进公开仓库，原包在私有的 nba-poly 仓库 `soccer-import` 分支：德国的模拟盘账本，西班牙、德国、意大利、法国的审核和登记文件，以及西班牙、法国拟合好的模型。
 
-## 前向检验和代码冻结
+## 前向检验和样本
 
-几个项目在做事先登记的前向检验，样本只在代码不变时才算数。所以各项目的代码一个字节都不改，优化只做在外面这一层。
+一份前向检验的样本，只有在产生它的代码和参数不变时才能放在一起算。所以会改变预测、选单或结算的改动，都要换一个样本编号，旧样本的记录留着、不改写，也不和新的混着评估。
 
-| 项目 | 不能改的 | 到什么时候 |
+| 项目 | 样本编号在哪里 | 现在 |
 | --- | --- | --- |
-| nba | 登记文件点名的常数、规则、记录时刻 | 2027-02-08 判定 |
-| england | 模型、AI、数据读取、影子记录、runner 里和预测有关的函数，以及对应的配置（按代码指纹核对） | 英冠约 300 场、英超约 200 场 |
-| spain | 规则 s1214 的模型和参数、`settings/spain.yaml` | 约 950 笔 |
-| germany | RULESET 3 和现行做法、`settings/germany.yaml` | 50 注、200 注两关 |
-| italy | `RULE_GEN = "v2"`、门槛、时段、仓位 | 50 / 100 / 200 个盘口的检查点 |
-| france | 模型、`risk` 段、白名单、`settings/france.yaml` | 150 注 |
+| nba | 登记文件点名的常数和规则（`projects/nba/docs/preregistration/`） | 三个登记的检验继续，2027-02-08 判定 |
+| england | `engpoly.__version__`，每条影子记录都带着 | 1.2.0 |
+| spain | `betting.strategy`，每笔注单都带着 | s1223 |
+| germany | `blpoly/paper.py` 的 `RULESET` | 3 |
+| italy | 账本里的规则名 | RULE_GEN v2 |
+| france | `ligue_poly.SAMPLE_ID`，每一行信号和账本都带着 | 2026-12-23 |
 
-`poly verify` 按 `manifests/` 里的 SHA-256 逐个文件核对，`poly test` 也会查。`.gitattributes` 不许 Git 在 Windows 上改换行，根目录的 ruff 也不碰 `projects/`。确实要改某个项目时，先看它自己的登记文件，改完运行 `poly verify <项目> --update`，新的指纹和改动放在同一个提交里。
+每份旧样本到哪个版本为止、为什么换，记在 `docs/samples.md`。
+
+`poly verify` 按 `manifests/` 里的 SHA-256 逐个文件核对代码和配置，`poly test` 也会查，免得有人无意中改了什么。有意的改动改完后运行 `poly verify <项目> --update`，新的指纹和改动放在同一个提交里。`.gitattributes` 不许 Git 在 Windows 上改换行。
 
 ## 导入一个项目
 
@@ -148,7 +150,6 @@ poly test nba -j 1   # 一个接一个，边跑边显示
 
 ## 还没完成的部分
 
-- **英格兰的新方案 adj2**：还没上线。上线后代码指纹会变，要重新打包并入。
-- **德国第三批优化（batch3）**：还没做完，没有并入。
-- **合并重复代码**：几个足球项目各自有一份类似的 Polymarket 读取、手续费、订单簿和结算代码。冻结的检验结束前不合并，之后可以抽到共用的包里。
-- **定时任务**：NBA 的定时扫描现在还在 nba-poly 仓库里跑。要不要换到 poly-beta（用 `poly nba routine ...`），等你决定。
+- **合并重复代码**：几个项目各自有一份类似的 Polymarket 读取、手续费、订单簿和结算代码，接下来抽到共用的包里。
+- **模型**：NBA 总分换新的近期修正；足球从 Polymarket 自己的主盘价格出发给其他盘口定价。
+- **定时任务**：现在运行的模拟盘都还在原来的地方（NBA 在 nba-poly，足球在各自的聊天里），没有换到这个仓库。什么时候换、怎么换，等你决定。

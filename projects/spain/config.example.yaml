@@ -5,8 +5,9 @@
 # 2026-12-15：news 段按 /home/claude/audit/decisions_20261215.md 第 1、2 项改了来源（README 第 7 节末尾“2026-12-15 新闻来源”）。
 
 history:
-  seasons: [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025, 2026]   # 赛季起始年份，2026 = 2026/27
-  current_season: 2026
+  seasons: auto            # 从 first_season 到当前赛季；也可以写成列表，如 [2024, 2025, 2026]（2026 = 2026/27）
+  first_season: 2018
+  current_season: auto     # 按日期算，7 月 1 日起是新赛季
 
 model:
   # 基础评分 = 自建模型，只用比赛数据（比分、射正、射门），不用任何博彩赔率
@@ -51,7 +52,7 @@ betting:
   min_minutes_to_kickoff: 5        # 不可关闭的保护：离开球不到 5 分钟（或已开球）一律不下，窗口设成 null 也一样
   # 记在注单上的规则版本。2026-12-14 15:37（北京时间）起 = s1214：s1208 的规则一个参数没改 + 修掉的错误（README 第 7 节末尾）。
   # perf --strategy s1208 看旧的、perf --strategy s1214 看新的。以后改规则或模型（P2 各项）用新的版本号（s1215 起）
-  strategy: s1214
+  strategy: s1223
   bankroll_scope: strategy         # all = 所有策略的模拟盈亏加在一起（s1208 的口径）；strategy = 只算本版自己的，从 bankroll 起算
   require_anchor: true    # model_weight < 1 时，没有 Pinnacle 赔率参照的比赛不下注
   max_spread: 0.10        # 买卖价差超过 10 个点（或单边盘口）不下注

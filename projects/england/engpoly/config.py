@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +46,9 @@ class Settings:
     raw: dict[str, Any]
     root: Path = PROJECT_ROOT
     _env: dict[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        resolve_seasons(self.raw)
 
     def get(self, dotted: str, default: Any = None) -> Any:
         node: Any = self.raw
@@ -105,6 +109,31 @@ class Settings:
             "concurrency": int(self.get("llm.concurrency", 2)),
             "extra_body": extra if extra is not None else (None if custom_url else preset.get("extra_body")),
         }
+
+
+def season_start_year(today=None) -> int:
+    """今天所在赛季的起始年份：7 月 1 日起算新赛季（2027-06-30 → 2026，2027-07-01 → 2027）。"""
+    d = today or date.today()
+    return d.year if d.month >= 7 else d.year - 1
+
+
+def _season_code(year: int) -> str:
+    return f"{year % 100:02d}{(year + 1) % 100:02d}"
+
+
+def resolve_seasons(raw: dict, today=None) -> dict:
+    """current_season / seasons / api_football_season 写 auto 时按日期算。以前写死 2627：到了 2027 年 7 月，
+    新赛季的比赛会全部被当成不存在，而且不报错。写了具体赛季的照原样用。"""
+    y = season_start_year(today)
+    if raw.get("current_season") == "auto":
+        raw["current_season"] = _season_code(y)
+    if raw.get("api_football_season") == "auto":
+        raw["api_football_season"] = y
+    seasons = raw.get("seasons")
+    if isinstance(seasons, dict) and seasons.get("from"):       # {from: "1920"}：从这个赛季到当前赛季
+        first = 2000 + int(str(seasons["from"])[:2])
+        raw["seasons"] = [_season_code(k) for k in range(first, y + 1)]
+    return raw
 
 
 def load_settings(config_path: str | Path | None = None) -> Settings:

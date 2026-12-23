@@ -65,7 +65,8 @@ DEFAULTS: dict = {
                      "k_att": 0.096, "k_def": 0.050, "cap": 0.08},
         # 修正层：在统计核心之上用梯度提升树学乘法修正（近期状态、积分榜/战意、欧战杯赛赛程密度、身价）。
         # 需要 scikit-learn；训练：python -m ligue_poly train（约 3–4 分钟，update 会在模型过期时自动训练）
-        "residual": {"enabled": True, "path": None, "max_age_days": 14, "train_start": "2013-08-01"},
+        "residual": {"enabled": True, "path": None, "max_age_days": 14, "train_start": "2013-08-01",
+                     "required": True},     # 修正层没用上（没训练过、太旧、算失败）的轮次只有统计核心：照常定价，不出推荐
         "red_card": {"enabled": True, "k_own": 0.85, "k_opp": 1.45},
         # 阵容强度变化传导到 λ 的比例 κ。2026-12 用 ESPN 真实首发逐场回测（2025-09 起约 380 场/联赛）：
         # 首发"意外"公布后，法甲市场按 κ_攻 0.18±0.03、κ_防 0.34±0.06 移动；法乙 κ_攻 0.16±0.04、κ_防≈0。

@@ -28,6 +28,7 @@ from .liveplayers import RULE as PLAYERS_RULE
 from .livetotals import RULE as TOTALS_RULE
 from .ownmodel import SPREAD_RULE as OWN_SPREAD_RULE
 from .ownmodel import TOTAL_RULE as OWN_TOTAL_RULE
+from .playertotals import RULE as PLAYERS_TOTAL_RULE
 from .report import STAND_IN_MARK, _slug_matchup, _table
 from .review import SettledBet, _Closing, _finals, _settle
 from .store import LoggedBet
@@ -43,7 +44,8 @@ STOPPED = "2026-12-08 停"
 RULES: dict[str, tuple[str, str, str]] = {
     OWN_SPREAD_RULE: ("自建模型·让分", "在记", "spread"),
     OWN_TOTAL_RULE: ("自建模型·总分", "在记", "total"),
-    PLAYERS_RULE: ("球员模型", "在记", "spread"),
+    PLAYERS_RULE: ("球员模型·让分", "在记", "spread"),
+    PLAYERS_TOTAL_RULE: ("球员模型·总分", "在记", "total"),
     TOTALS_RULE: ("总分新模型", STOPPED, "total"),
     TOTALS_PLAYERS_RULE: ("总分新模型＋球员模型", STOPPED, "total"),
     SPREADS_DK_RULE: ("让分跟 DraftKings", STOPPED, "spread"),
@@ -106,8 +108,13 @@ def lines(store: Any) -> list[Line]:
             games.setdefault(market.game.slug, (market.game, market.start))
 
     def score(slug: str, start: datetime | None) -> tuple[int, int] | None:
+        """The final score: of the start Polymarket lists now (a postponed game's new day,
+        which is how Polymarket settles it), or else of the start on the record."""
         known = games.get(slug)
-        return None if known is None else final(known[0], start or known[1])
+        if known is None:
+            return None
+        found = final(known[0], known[1])
+        return found if found is not None or start is None else final(known[0], start)
 
     out: list[Line] = []
     for rule in store.totals_b_rules():

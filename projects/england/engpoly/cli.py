@@ -290,7 +290,7 @@ def shadow(cx, action, leagues, no_refit):
             cov = runner.decision_coverage(ctx, _leagues(leagues), now)
         except Exception as exc:
             click.echo(f"（无法核对这一批的覆盖情况：{exc}）")
-            return
+            cx.exit(2)
         click.echo(json.dumps({"覆盖": cov}, ensure_ascii=False))
         if any(v["eligible"] > 0 and v["recorded"] == 0 for v in cov.values()):
             cx.exit(2)

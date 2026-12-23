@@ -37,7 +37,7 @@ EDGE_BUCKETS = ((-9.9, 0.03, "<3pp"), (0.03, 0.05, "3-5pp"), (0.05, 0.08, "5-8pp
                 (0.12, 9.9, ">=12pp"))
 LEDGER_COLS = ["policy", "match_key", "token_id", "market", "kind", "selection", "tier", "league", "kickoff",
                "entry_run_id", "entry_at", "lead_min", "p_model", "p_ref", "flag", "ref_status", "best_bid", "best_ask",
-               "eff_price", "edge", "stake", "lineup_status", "maker_price", "shadow", "reason"]
+               "eff_price", "edge", "stake", "lineup_status", "maker_price", "shadow", "reason", "sample", "engine"]
 
 
 def ledger_cfg(cfg: dict) -> dict:
@@ -174,7 +174,7 @@ def record(conn, cfg: dict, now: datetime | None = None) -> dict:
                     int(bool(r.flag)) if r.flag is not None and not pd.isna(r.flag) else 0, r.ref_status,
                     r.best_bid, r.best_ask, r.eff_price, float(p_used) - float(r.eff_price), stake,
                     lmap.get((r.run_id, r.match_key)), maker_price(float(p_used), r.best_ask, min_edge),
-                    int(shadow), r.reason)
+                    int(shadow), r.reason, getattr(r, "sample", None), getattr(r, "engine", None))
             cur = conn.execute(f"INSERT OR IGNORE INTO ledger ({', '.join(LEDGER_COLS)}) VALUES "
                                f"({', '.join('?' * len(LEDGER_COLS))})", vals)
             out[policy] += cur.rowcount
@@ -329,8 +329,12 @@ def update(conn, cfg: dict, history: pd.DataFrame | None, offline: bool = False,
 
 
 # ---------------------------------------------------------------- 4. 报表
-def load(conn, since: str | None = None, policy: str | None = None) -> pd.DataFrame:
+def load(conn, since: str | None = None, policy: str | None = None, sample: str | None = None) -> pd.DataFrame:
+    """sample：默认 None = 全部；给编号就只留这份样本。没有编号的是 2026-12-23 以前的旧记录：模型和白名单换过几次，
+    而且没有“影子”标记的旧行会被当成推荐，混在一起算不出任何一个版本的成绩。"""
     df = pd.read_sql("SELECT * FROM ledger", conn)
+    if sample is not None and len(df):
+        df = df[df["sample"] == sample]
     if df.empty:
         return df
     df["kickoff"] = pd.to_datetime(df["kickoff"], utc=True, format="ISO8601")
@@ -462,13 +466,17 @@ def split_stats(d: pd.DataFrame, n_boot: int = 2000) -> dict:
     return out
 
 
-def report(conn, since: str | None = None, policy: str | None = None, n_boot: int = 2000) -> dict:
+def report(conn, since: str | None = None, policy: str | None = None, n_boot: int = 2000,
+           sample: str | None = None) -> dict:
     """账本报表：{口径: {视图: {总计、按日、累计、按联赛/tier/盘口/首发状态/边际分桶/参考状态、挂单模拟}}}。
 
     各视图（raw / flag_skip / flag_brief）只含推荐组（与白名单开启之前的口径一致）；影子组在 split 里，
     与推荐组并列比较（split.recommended / shadow / by_tier / by_kind / shadow_by_reason / diff_*）。"""
-    df = load(conn, since, policy)
+    df = load(conn, since, policy, sample)
     out = {"rows": int(len(df)), "policies": {}}
+    if sample is not None:
+        other = int(conn.execute("SELECT COUNT(*) FROM ledger WHERE sample IS NOT ?", (sample,)).fetchone()[0])
+        out.update(sample=sample, other_samples_rows=other)
     if df.empty:
         return out
     for pol, d_all in df.groupby("policy"):

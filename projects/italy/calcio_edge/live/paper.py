@@ -53,6 +53,7 @@ OPEN = ("待开赛", "待结算")
 SETTLE_AFTER = pd.Timedelta(hours=2.5)
 CROSS_GAP = 0.05        # 报价比挂单价低这么多才算“穿价”
 CROSS_QUIET = 15 * 60   # 开球前 15 分钟内做市商常撤单，这段时间的报价不看
+CLOSE_RETRY_DAYS = 14   # 开赛价没读到的，两周内每次结算都再读一次
 CLOSE_WINDOW = 40 * 60  # 开赛价 = 开球前 40 分钟内各点的中位数（单个点可能是撤单时的跳动）
 FINAL_PERIODS = {"FT", "VFT", "AET", "PEN"}
 LEAGUE_CN = {"serie_a": "意甲", "serie_b": "意乙"}
@@ -146,7 +147,9 @@ def rule_family(rule: str) -> str:
 
 def open_exposure(led: pd.DataFrame, family: str) -> tuple[dict, set, float]:
     """同一规则族里还没结算的记录：({(主队, 客队): 已占用金额}, 已持有的盘口（condition_id，旧行没有时用 token，
-    另外两个 token 都放进去，任一方向都算持有）, 未结算合计)。挂单按全额算占用（可能全部成交）。"""
+    另外两个 token 都放进去，任一方向都算持有）, 未结算合计)。挂单按全额算占用（可能全部成交）；
+    已经撤掉的挂单只算撤单前成交的那部分：一份都没成交的不占预算，也不算持有，这个盘口可以重新挂。
+    撤单时没查到成交记录的（成交比例为空）仍按全额算。"""
     if led is None or led.empty:
         return {}, set(), 0.0
     fam = led["规则"].astype(str).map(rule_family)
@@ -156,6 +159,10 @@ def open_exposure(led: pd.DataFrame, family: str) -> tuple[dict, set, float]:
     total = 0.0
     for r in op.itertuples():
         amt = float(r.金额) if pd.notna(r.金额) else 0.0
+        if _cancel_epoch(r._asdict()) is not None and pd.notna(getattr(r, "成交比例", np.nan)):
+            amt *= float(r.成交比例)
+            if amt <= 0:
+                continue
         committed[(r.主队, r.客队)] = committed.get((r.主队, r.客队), 0.0) + amt
         total += amt
         if isinstance(r.condition_id, str) and r.condition_id:
@@ -277,10 +284,24 @@ def stale_makers(led: pd.DataFrame, signals: pd.DataFrame, family: str, edge_min
     return out
 
 
-def mark_cancelled(path: str | Path, keys: list[tuple[str, str]], when) -> int:
-    """把这些挂单（编号, 规则）记上撤单时间（只改还没撤过的），在账本锁里读-改-写。返回改了几行。"""
+def mark_cancelled(path: str | Path, keys: list[tuple[str, str]], when, trades_fn=None) -> int:
+    """把这些挂单（编号, 规则）记上撤单时间（只改还没撤过的），在账本锁里读-改-写。返回改了几行。
+    同时查撤单前已经成交了多少，写进“成交比例”（赛后结算时重算）；查不到就留空，占用按全额算。"""
     if not keys:
         return 0
+    trades_fn = trades_fn or _default_trades
+    filled: dict = {}
+    snap = load(path)               # 查成交要联网，放在账本锁外面
+    for r in snap[[(str(a), str(b)) in set(keys) for a, b in zip(snap["编号"], snap["规则"])]].to_dict("records"):
+        cid = r.get("condition_id")
+        if not (isinstance(cid, str) and cid):
+            continue
+        try:
+            trades = trades_fn(cid)
+        except Exception:  # noqa: BLE001 —— 查不到成交不影响撤单
+            trades = None
+        if trades is not None:
+            filled[(str(r["编号"]), str(r["规则"]))] = maker_fill({**r, "撤单时间": str(_ts(when))}, trades)[0]
     with ledger_lock(path):
         led = load(path)
         if "撤单时间" not in led:
@@ -293,6 +314,8 @@ def mark_cancelled(path: str | Path, keys: list[tuple[str, str]], when) -> int:
             c = led.at[i, "撤单时间"]
             if k in want and not (isinstance(c, str) and c.strip()):
                 led.at[i, "撤单时间"] = str(_ts(when).floor("s"))
+                if k in filled:
+                    led.at[i, "成交比例"] = filled[k]
                 n += 1
         if n:
             save(led, path)
@@ -612,6 +635,17 @@ def settle(path: str | Path = LEDGER, now=None, history: pd.DataFrame | None = N
             f"；{r['撤单时间']} 撤单，成交只算到撤单为止" if r["动作"] == "挂单" and _cancel_epoch(r) else ""))
         put(i, "结算口径", method)
         done += 1
+    # 已经结算、但当时没读到价格的行：补开赛价。以前只在结算那一次读，读失败就永远缺，收盘线价值的样本跟着少一笔
+    lost = led.index[led["状态"].isin(("已结算", "未成交")) & led["开赛价"].isna()
+                     & (ko_all + pd.Timedelta(days=CLOSE_RETRY_DAYS) >= now)]
+    for i in lost.difference(todo):
+        r = led.loc[i].to_dict()
+        ko = _epoch(r["开球"])
+        cp = close_price(cache.prices_of(str(r["token"]), _epoch(r["记录时间"]) - 1800, ko + 600), r["开球"])
+        if cp is not None:
+            paid = _num(r.get("卖一")) if r["动作"] == "吃单" and _num(r.get("卖一")) is not None else float(r["单价"])
+            put(i, "开赛价", cp)
+            put(i, "收盘线价值", cp - paid)
     with ledger_lock(path):
         led = _merge_changes(load(path), changes)
         started = led["状态"].eq("待开赛") & (pd.to_datetime(led["开球"]) <= now)

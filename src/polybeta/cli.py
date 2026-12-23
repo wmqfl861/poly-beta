@@ -246,7 +246,7 @@ def verify(keys: Sequence[str], *, out: TextIO, update: bool = False) -> int:
             ):
                 for name in names:
                     print(f"  {word}：{name}", file=out)
-            print(f"  冻结范围：{project.frozen}", file=out)
+            print(f"  样本：{project.sample}", file=out)
         else:
             print(f"{project.key}：代码和配置没有变过", file=out)
     return status

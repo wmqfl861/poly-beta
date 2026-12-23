@@ -1022,9 +1022,15 @@ def facts_from_payloads(payloads: list[dict]) -> list[Fact]:
     return out
 
 
-def save_upcoming(path: Path, matches: list) -> None:
+def save_upcoming(path: Path, matches: list, incomplete: set | frozenset = frozenset()) -> None:
+    """incomplete：这次没读全的联赛（赛事列表取不到，或有比赛读失败）。它们沿用上次存下的比赛，再并上这次读到的：
+    以前 Gamma 断一次就把整个文件写成空的，开球前那一轮和盯首发都不会触发。"""
     rows = [{"league": m.league, "home": m.home, "away": m.away,
              "kickoff": m.kickoff.isoformat() if m.kickoff else None} for m in matches]
+    if incomplete:
+        new = {(r["league"], r["home"], r["away"]) for r in rows}
+        rows += [r for r in load_upcoming(path) if r.get("league") in incomplete
+                 and (r.get("league"), r.get("home"), r.get("away")) not in new]
     path.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
 
 

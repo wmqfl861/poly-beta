@@ -77,14 +77,17 @@ def download(divs=("F1", "F2"), seasons=None, cache_dir: str | Path = "data/raw"
             try:
                 r = requests.get(url, timeout=timeout)
                 r.raise_for_status()
-                if len(r.content) < 200:
-                    log.warning("empty file %s", url)
+                bad = csv_problem(r.content, path)
+                if bad:
+                    log.warning("%s：%s（继续用本地文件）", url, bad)
                     st["failed"] += 1
-                    st["error"] = st["error"] or f"{url}：文件为空"
+                    st["error"] = st["error"] or f"{url}：{bad}"
                     if path.exists():
                         paths.append(path)
                     continue
-                path.write_bytes(r.content)
+                tmp = path.with_suffix(".part")
+                tmp.write_bytes(r.content)
+                tmp.replace(path)
                 paths.append(path)
                 st["ok"] += 1
                 log.info("downloaded %s", url)
@@ -99,6 +102,27 @@ def download(divs=("F1", "F2"), seasons=None, cache_dir: str | Path = "data/raw"
     if status is not None:
         status.update(st)
     return paths
+
+
+def _match_rows(content: bytes) -> int:
+    """文件里有几场比赛；表头不对（比如网站返回了一张 HTML 提示页）返回 -1。"""
+    lines = content.lstrip(b"\xef\xbb\xbf").splitlines()
+    head = [c.strip() for c in (lines[0] if lines else b"").split(b",")]
+    if b"HomeTeam" not in head or b"AwayTeam" not in head:
+        return -1
+    return sum(1 for x in lines[1:] if x.strip(b", \t\r"))
+
+
+def csv_problem(content: bytes, path: Path) -> str | None:
+    """下载到的内容能不能替换本地文件：要有正常的表头，而且比赛不能比本地的少。以前只看长度 ≥ 200 字节，
+    网站返回提示页时会把整季数据覆盖掉。"""
+    n = _match_rows(content)
+    if n < 0:
+        return "文件为空" if len(content) < 200 else "内容不是比赛数据（表头不对）"
+    old = _match_rows(path.read_bytes()) if path.exists() else -1
+    if n < old:
+        return f"只有 {n} 场，比本地的 {old} 场还少"
+    return None
 
 
 def cached_paths(divs, seasons, cache_dir: str | Path) -> list[Path]:

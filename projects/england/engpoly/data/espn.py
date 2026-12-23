@@ -69,7 +69,8 @@ def lineups(league_code: str, event_id: str, resolver: TeamResolver | None = Non
 POS = {"G": "GK", "D": "DEF", "M": "MID", "F": "FWD"}
 
 
-def _cached(url: str, params: dict | None, cache_dir, ttl: float) -> dict:
+def _cached(url: str, params: dict | None, cache_dir, ttl: float, settled=None, retry_ttl: float = 900) -> dict:
+    """settled(内容, 存盘时刻) 为 False 时，这份缓存只算 retry_ttl 秒有效，不按 ttl 长期使用。"""
     import hashlib
     import json
     import time
@@ -79,8 +80,12 @@ def _cached(url: str, params: dict | None, cache_dir, ttl: float) -> dict:
         return get_json(url, params=params)
     key = hashlib.sha1(f"{url}|{sorted((params or {}).items())}".encode()).hexdigest()
     p = Path(cache_dir) / "espn" / f"{key}.json"
-    if p.exists() and time.time() - p.stat().st_mtime < ttl:
-        return json.loads(p.read_text(encoding="utf-8"))
+    if p.exists():
+        saved = p.stat().st_mtime
+        if time.time() - saved < ttl:
+            old = json.loads(p.read_text(encoding="utf-8"))
+            if settled is None or time.time() - saved < retry_ttl or settled(old, pd.Timestamp(saved, unit="s", tz="UTC")):
+                return old
     body = get_json(url, params=params)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(body), encoding="utf-8")
@@ -174,6 +179,18 @@ def match_stats(league_code: str, event_id: str, cache_dir=None) -> dict:
     return sides if len(sides) == 2 else {}
 
 
+def _day_settled(body: dict, saved: pd.Timestamp, day: pd.Timestamp) -> bool:
+    """这一天的赛程页能不能长期用：第二天中午以后存的，而且页上没有还没踢或正在踢的比赛。
+    开球前存下的页面也会在一天后变成“过去的日期”，以前会被当成 30 天有效，那天的赛果就一直补不进来。"""
+    if saved < day.tz_localize("UTC") + pd.Timedelta(hours=36):
+        return False
+    for ev in body.get("events", []) or []:
+        st = ((ev.get("competitions") or [{}])[0].get("status") or {}).get("type") or {}
+        if not st.get("completed") and st.get("state") != "post":
+            return False
+    return True
+
+
 def recent_results(league_code: str, since, until, resolver: TeamResolver | None = None, cache_dir=None,
                    with_shots: bool = True) -> pd.DataFrame:
     """since 到 until（含）之间已完赛的比赛，列与 football-data 一致：date（英国当地时间，不带时区）、
@@ -183,7 +200,8 @@ def recent_results(league_code: str, since, until, resolver: TeamResolver | None
     rows = []
     for day in pd.date_range(pd.Timestamp(since).normalize(), pd.Timestamp(until).normalize(), freq="D"):
         ttl = 30 * 86400 if day.tz_localize("UTC") < today - pd.Timedelta(days=1) else 900
-        body = _cached(f"{BASE}/{league_code}/scoreboard", {"dates": day.strftime("%Y%m%d")}, cache_dir, ttl)
+        body = _cached(f"{BASE}/{league_code}/scoreboard", {"dates": day.strftime("%Y%m%d")}, cache_dir, ttl,
+                       settled=lambda b, saved, d=day: _day_settled(b, saved, d))
         for ev in body.get("events", []) or []:
             comp = (ev.get("competitions") or [{}])[0]
             st = (comp.get("status") or {}).get("type") or {}

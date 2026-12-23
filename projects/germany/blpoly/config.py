@@ -2,16 +2,20 @@
 from __future__ import annotations
 
 import copy
+import logging
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
 import yaml
 
+log = logging.getLogger(__name__)
+
 DEFAULTS: dict = {
     "bankroll_usd": 1000.0,
     "leagues": ["BL1", "BL2"],
-    "season": 2026,                       # 当前赛季起始年（2026 = 2026/27）
-    "history_seasons": [2022, 2023, 2024, 2025, 2026],
+    "season": "auto",                     # 当前赛季起始年（2026 = 2026/27）；auto = 按日期算，7 月 1 日起是新赛季
+    "history_seasons": "auto",            # auto = 当前赛季和之前四个赛季
     "data_dir": "data",
     "report_dir": "reports",
     # F17：历史数据（football-data.co.uk，一周更新两次左右）比 OpenLigaDB 少了已踢完的比赛时，运行状态里总会提示；
@@ -24,7 +28,9 @@ DEFAULTS: dict = {
         "use_understat": True,            # 德甲 xG 与球员数据
         "shots_proxy": True,              # 无 xG 时用射门代理（若 CSV 有射门列）
         "shots_proxy_coefs": [0.25, 0.05],
-        "per_league": {},                 # 例：{BL1: {half_life_days: 120, kappa: 0.3, xg_weight: 0.0}}
+        # 2022/23–2023/24 两季滚动回测选出（scripts/tune.py）。以前只写在 config.yaml 里：忘了放配置时会悄悄换成另一套模型
+        "per_league": {"BL1": {"half_life_days": 120, "kappa": 0.3, "xg_weight": 0.6},
+                       "BL2": {"half_life_days": 180, "kappa": 1.0, "xg_weight": 0.6}},
         "kind": "glm",                    # glm：特征进球回归（DC 作为特征）；dc：只用 DC
         "glm_alpha": 0.1,
         "glm_first_season": 2005,         # 特征模型用的历史从哪个赛季开始
@@ -76,9 +82,9 @@ DEFAULTS: dict = {
                    "requote_after_sec": 60},   # 第一次取的订单簿旧于这么多秒（通常是读新闻用了这么久），定价前重取一次（F3）
     "api_football": {"enabled": True, "daily_budget": 95},
     # F2：OpenLigaDB 找不到赛果（延期 / 取消 / 腰斩）、开球已过 36 小时、Polymarket 已结算时，是否按 Polymarket 的结果结算
-    # （含 50-50：每份兑 0.5）。用户 12-14 同意（D4）；默认 false = 以前的做法（保持未结算），上线时在 config.yaml 打开。
+    # （含 50-50：每份兑 0.5）。用户 12-14 同意（D4）；false = 保持未结算。
     # 不管开不开，每次结算都会查 Polymarket 的结算结果写进 pm_payout，和 OpenLigaDB 的结果核对
-    "settle": {"pm_fallback": False},
+    "settle": {"pm_fallback": True},
     "odds_api": {"enabled": True,
                  "cache_minutes": 0,      # >0：每个联赛的返回缓存这么多分钟（data/cache/odds_<联赛>.json），没过期就不请求
                  "min_remaining": 0},     # >0：上次的剩余额度低于这个数就不再请求，把额度留给别的项目
@@ -108,15 +114,30 @@ def model_params(cfg, league: str) -> dict:
     return p
 
 
+def season_start_year(today=None) -> int:
+    d = today or date.today()
+    return d.year if d.month >= 7 else d.year - 1
+
+
+def resolve_seasons(cfg: dict, today=None) -> dict:
+    if cfg.get("season") in (None, "auto"):
+        cfg["season"] = season_start_year(today)
+    if cfg.get("history_seasons") in (None, "auto"):
+        cfg["history_seasons"] = list(range(cfg["season"] - 4, cfg["season"] + 1))
+    return cfg
+
+
 def load_config(path: str | Path | None = None, as_dict: bool = False):
     over = {}
     if path and Path(path).exists():
         over = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    elif path:
+        log.warning("找不到配置文件 %s，这次全部用程序内置的默认值", path)
     try:
         from dotenv import load_dotenv
 
         load_dotenv()
     except ImportError:
         pass
-    cfg = _merge(DEFAULTS, over)
+    cfg = resolve_seasons(_merge(DEFAULTS, over))
     return cfg if as_dict else _ns(cfg)

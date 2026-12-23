@@ -12,7 +12,9 @@
 # Since 2026-12-07 the scan also records the player model (scan --players: each
 # game's margin and chance of winning from every player's rating, what each absence
 # costs, and the paper rule of following the model when it is 3 points from
-# Polymarket; docs/preregistration/players.md) and the AI's reading of the news
+# Polymarket; docs/preregistration/players.md; since 2026-12-22 also on game totals,
+# when it is 4 points away; docs/preregistration/players-total.md) and the AI's
+# reading of the news
 # (scan --morale; docs/preregistration/news-morale.md), and with the player model
 # each of the three earlier rules runs a second time beside the original, its lines
 # first moved part of the way to the model's (scan --with-players, recorded under
@@ -68,11 +70,17 @@ fi
 # (scripts/backup_db.py). A scan without the archive would record again every game it has
 # recorded, so when the archive cannot be restored the run stops here, before anything is
 # scanned, backed up or rewritten; there is no "report:" line then.
+# One whose copy is older than the backup (another container has run since) takes the
+# newer one over first, and keeps its own beside it: it would otherwise scan from an old
+# archive and could not back up at the end.
 for name in nbapoly history injuries; do
-  if [ ! -s "data/$name.sqlite" ] && [ -e "$backup/$name.sqlite" ]; then
-    if python scripts/backup_db.py --settle 0 "$backup/$name.sqlite" "data/$name.sqlite" \
-        > data/last_restore.log 2>&1; then
-      echo "restored data/$name.sqlite from the backup"
+  if [ -e "$backup/$name.sqlite" ]; then
+    if python scripts/backup_db.py --restore --if-behind --settle 0 \
+        "$backup/$name.sqlite" "data/$name.sqlite" > data/last_restore.log 2>&1; then
+      if grep -q '^restored' data/last_restore.log; then
+        echo "restored data/$name.sqlite from the backup"
+        grep '^kept' data/last_restore.log
+      fi
     elif [ "$name" = nbapoly ]; then
       echo "archive restore failed:"; tail -3 data/last_restore.log
       exit 1

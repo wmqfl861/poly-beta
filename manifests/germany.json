@@ -1,5 +1,5 @@
 {
- "source": "bundesliga-polymarket_d1729f6.zip（sha256 01491f1b97c9952138b1fbf40014a802682625907702e54edc3e7fbdc02133a3）",
+ "source": "bundesliga-polymarket_d1729f6.zip（提交 d1729f6，2026-12-21，RULESET 3）",
  "files": {
   "blpoly/__init__.py": "ec6563bb7398a27a60af85ee3f56638f0d4ffb77772b21bffa5ef9eb3481a3ae",
   "blpoly/backtest/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -7,7 +7,7 @@
   "blpoly/betting/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "blpoly/betting/edge.py": "cb27b7a93184e88b8be91702c0228af982cd03e691f28fa9bd1628c193ae130f",
   "blpoly/betting/kelly.py": "f0f1b51df6ad8576500a3001d8d7ec56c21e106c1279a753f9c800cd3db36a90",
-  "blpoly/config.py": "ac97eedd396139d60386492e7024a11c807e2cac87e3ed37fae8daca1338dc2f",
+  "blpoly/config.py": "e3f8361445e20a2c6a9729f267dad0b0f3bf94e49fd03beff4c8f89f9e5c1808",
   "blpoly/data/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "blpoly/data/api_football.py": "f6a884db0e1785cc87f623326dfb8086880165209e1b559fd25b6fa2bd94f3af",
   "blpoly/data/dfb.py": "3aa2b72c7c9b5f7a94738067517ae141aea6ed6dad0bb261930681ed620b1e2b",
@@ -49,7 +49,7 @@
   "blpoly/settle.py": "c1294053b18cc068cb832a16cca398dd619e23a1cd47e2818ab1588dff41b595",
   "blpoly/sim.py": "b547e6e13652d08256f63794bdf6189b13c3d6eb2f6b08d4fb8f276799d11255",
   "blpoly/textutil.py": "665e2658a18c56876a7590068be42636c9e4dd46a329a0e72bb1c1d478e4816c",
-  "config.example.yaml": "40bc665fc88e62ec587ea9dafa94152a142d315b3cdb57db9833bbc5e3bb5e95",
+  "config.example.yaml": "b34a6e2d7df0a6385c1610b8f4304a6f84fe9f2506562421d099af2561e2ada3",
   "scripts/backtest.py": "8ea367c5992767f303e018db11c9649dc66454f745309367c2b9663a55ef57f0",
   "scripts/check_keys.py": "1904b87a324cffd2601c41017488976a496ecaeb0a5032fd6fc5cc9df748191a",
   "scripts/demo_offline.py": "8897275f5ba6edacb6cac731d9f6aaa7b88fc04910a0cf97280da107f58a1549",

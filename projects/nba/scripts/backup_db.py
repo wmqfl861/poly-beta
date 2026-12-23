@@ -16,6 +16,15 @@ size of the backup it would replace: the old backup is kept, the script says
 through once someone has looked. The same copy puts a backup back where a
 database is missing (``routine_scan.sh``, with ``--settle 0``).
 
+Two machines can both hold a copy of the archive (a cloud container that was
+replaced, and one that woke up again). Each backup is therefore given a mark,
+kept in a small file beside it (``nbapoly.sqlite.mark``) and beside the database
+it was made from. A copy whose mark is not the backup's own is from a machine
+that has not seen the latest backup: it is refused, because it would take away
+what the other machine recorded. ``--restore`` copies a backup back with its
+mark; with ``--if-behind`` only when another machine has backed up since, and
+then the database that was there is kept beside it as ``....superseded-TIME``.
+
 It says how big the copy is and how long it took (the wait for the mount to
 settle not counted). With ``--warn-over MB`` a copy bigger than that gets a
 line of its own, so that a backup outgrowing this way of copying is seen.
@@ -28,7 +37,9 @@ import os
 import sqlite3
 import sys
 import time
+import uuid
 from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 
 #: The exit status of a refused copy; any other failure exits 1.
@@ -45,7 +56,69 @@ def integrity(path: Path) -> str:
         return check.execute("PRAGMA integrity_check").fetchone()[0]
 
 
+def _mark_file(database: Path) -> Path:
+    return database.with_name(database.name + ".mark")
+
+
+def mark(database: Path) -> str | None:
+    """The mark of the backup this file is, or was last copied to or from; None if it has none."""
+    try:
+        return _mark_file(database).read_text(encoding="ascii").strip() or None
+    except FileNotFoundError:
+        return None
+
+
+def _set_mark(database: Path, value: str) -> None:
+    file = _mark_file(database)
+    partial = file.with_name(f"{file.name}.{os.getpid()}.part")
+    partial.write_text(value + "\n", encoding="ascii")
+    os.replace(partial, file)
+
+
+def behind(database: Path, backup_file: Path) -> bool:
+    """Whether another machine has backed up since ``database`` last saw the backup."""
+    latest = mark(backup_file)
+    return backup_file.exists() and latest is not None and latest != mark(database)
+
+
+def restore(
+    backup_file: Path, database: Path, *, settle: float = 0.0, only_if_behind: bool = False
+) -> tuple[int, Path | None]:
+    """Put the backup in place of ``database``: the size copied (0 when there was no need)
+    and where the database that was there is kept."""
+    kept = None
+    present = database.exists() and database.stat().st_size > 0
+    if only_if_behind and present and not behind(database, backup_file):
+        return 0, None
+    if present:
+        kept = database.with_name(
+            f"{database.name}.superseded-{datetime.now(timezone.utc):%Y%m%dT%H%M%S}"
+        )
+        copy(database, kept, settle=0.0, allow_shrink=True)
+    size = copy(backup_file, database, settle=settle, allow_shrink=True)
+    latest = mark(backup_file)
+    if latest is not None:
+        _set_mark(database, latest)
+    return size, kept
+
+
 def backup(
+    source: Path, destination: Path, *, settle: float = 10.0, allow_shrink: bool = False
+) -> int:
+    """Copy ``source`` over the backup ``destination``, unless another machine's is newer."""
+    if source.is_file() and not allow_shrink and behind(source, destination):
+        raise Refused(
+            f"another machine has backed up to {destination} since {source} was last in step "
+            "with it; the backup is kept (--restore --if-behind takes it over here)"
+        )
+    size = copy(source, destination, settle=settle, allow_shrink=allow_shrink)
+    fresh = uuid.uuid4().hex
+    _set_mark(destination, fresh)
+    _set_mark(source, fresh)
+    return size
+
+
+def copy(
     source: Path, destination: Path, *, settle: float = 10.0, allow_shrink: bool = False
 ) -> int:
     """Copy ``source`` over ``destination``, checked; the size of the copy in bytes."""
@@ -103,8 +176,34 @@ def main(argv: list[str] | None = None) -> int:
         metavar="MB",
         help="say so on a line of its own when the copy is bigger than this many MB",
     )
+    parser.add_argument(
+        "--restore",
+        action="store_true",
+        help="SOURCE is the backup: copy it back to DESTINATION, keeping what was there beside it",
+    )
+    parser.add_argument(
+        "--if-behind",
+        action="store_true",
+        help="with --restore, only when another machine has backed up since",
+    )
     args = parser.parse_args(argv)
     started = time.monotonic()
+    if args.restore:
+        try:
+            size, kept = restore(
+                Path(args.source),
+                Path(args.destination),
+                settle=args.settle,
+                only_if_behind=args.if_behind,
+            )
+        except Refused as exc:
+            print(f"restore refused: {exc}")
+            return REFUSED
+        if size:
+            print(f"restored: {args.destination} ({size / 1e6:.1f} MB, integrity ok)")
+        if kept is not None:
+            print(f"kept what was there as {kept}")
+        return 0
     try:
         written = backup(
             Path(args.source),

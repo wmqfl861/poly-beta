@@ -1,11 +1,11 @@
 """Whether a project's code and settings are still what was brought in.
 
-Several projects run registered forward tests: some count a sample only while the code
-that made it is unchanged, byte for byte. ``manifests/<project>.json`` holds the SHA-256
-of every code and settings file as it was brought in; ``poly verify`` compares, and so
-do poly-beta's own tests, so that an edit, a formatter or a line-ending conversion
-cannot go unseen. After a change that was meant, ``poly verify <project> --update``
-writes the manifest again, and the change shows in the same commit.
+A forward test counts a sample only while the code that made its forecasts stays the
+same. ``manifests/<project>.json`` holds the SHA-256 of every code and settings file;
+``poly verify`` compares, and so do poly-beta's own tests, so that an edit, a formatter
+or a line-ending conversion cannot go unseen. After a change that was meant,
+``poly verify <project> --update`` writes the manifest again, and the change shows in
+the same commit.
 """
 
 from __future__ import annotations

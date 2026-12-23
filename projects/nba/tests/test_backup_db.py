@@ -139,3 +139,39 @@ def test_a_copy_over_the_size_given_says_so_on_a_line_of_its_own(tmp_path, capsy
     )
     assert backup_db.main([*argv, "--warn-over", "500"]) == 0
     assert len(capsys.readouterr().out.splitlines()) == 1
+
+
+def test_a_machine_that_fell_behind_cannot_replace_the_newer_backup(tmp_path, capsys):
+    """Two containers on one backup: what the second recorded must survive the first waking up."""
+    shared = tmp_path / "shared.sqlite"
+    old = database(tmp_path / "old.sqlite", 300)
+    assert backup_db.main(["--settle", "0", str(old), str(shared)]) == 0
+    new = tmp_path / "new.sqlite"
+    assert backup_db.main(["--restore", "--settle", "0", str(shared), str(new)]) == 0
+    with sqlite3.connect(new) as db:
+        db.execute("INSERT INTO kept (note) VALUES ('a bet only the new container saw')")
+    db.close()
+    assert backup_db.main(["--settle", "0", str(new), str(shared)]) == 0
+    capsys.readouterr()
+
+    assert backup_db.main(["--settle", "0", str(old), str(shared)]) == backup_db.REFUSED
+    assert "another machine has backed up" in capsys.readouterr().out
+    assert rows(shared) == 301
+
+    # The one behind takes the newer copy over, keeps its own, and can back up again.
+    assert backup_db.main(["--restore", "--if-behind", str(shared), str(old)]) == 0
+    assert rows(old) == 301
+    kept = [path for path in tmp_path.iterdir() if ".superseded-" in path.name]
+    assert [rows(path) for path in kept] == [300]
+    assert backup_db.main(["--settle", "0", str(old), str(shared)]) == 0
+    capsys.readouterr()
+    assert backup_db.main(["--restore", "--if-behind", str(shared), str(old)]) == 0
+    assert capsys.readouterr().out == ""  # in step: nothing to do
+
+
+def test_backups_made_before_there_were_marks_go_on_as_they_were(tmp_path):
+    source = database(tmp_path / "nbapoly.sqlite", 300)
+    shared = database(tmp_path / "shared.sqlite", 290)
+    assert not backup_db.behind(source, shared)
+    assert backup_db.main(["--settle", "0", str(source), str(shared)]) == 0
+    assert rows(shared) == 300 and backup_db.mark(source) == backup_db.mark(shared) is not None

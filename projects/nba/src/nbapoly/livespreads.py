@@ -216,14 +216,18 @@ def best_line(
     settings: Settings,
     simulations: int = 200_000,
 ) -> tuple[Recommendation | None, str]:
-    """The line on ``side`` worth most at DraftKings' line, and why not if none."""
+    """The line on ``side`` worth most by the game's model, and why not if none.
+
+    ``side`` is a team ("home" or "away") among spreads, or "over" or "under" among
+    game totals; ``markets`` are of the one kind.
+    """
     assert scanned.model is not None
     sample = simulate(scanned.model, n=simulations, seed=0)
     options = []
     for market in markets:
         for outcome, rec in zip(market.outcomes, evaluate_market(sample, market, books, settings)):
             book = books.get(outcome.token_id)
-            if outcome.team != side or book is None or book.mid is None:
+            if side not in (outcome.team, outcome.direction) or book is None or book.mid is None:
                 continue
             if CENTRAL_PRICES[0] <= book.mid <= CENTRAL_PRICES[1]:
                 options.append(rec)
