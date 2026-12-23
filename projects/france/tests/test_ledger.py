@@ -315,3 +315,12 @@ def test_reports_count_a_cancelled_match_as_half(tmp_path):
     assert ledger.maker_stats(d, ones, 50)["filled_roi_flat"] == pytest.approx(0.25)       # 0.5 / 0.4 − 1
     g = ledger.group_stats(d, ones, 50)
     assert g["hit_rate"] == 0.5 and g["wins"] == 0
+
+
+def test_report_reads_rows_with_and_without_a_lineup_status(tmp_path):
+    st, cfg = _no_result(tmp_path, one_settled=False)
+    st.conn.execute("UPDATE ledger SET lineup_status=NULL")
+    st.conn.execute("UPDATE ledger SET lineup_status='official/official' WHERE token_id='A'")
+    st.conn.commit()
+    d = ledger.load(st.conn)
+    assert dict(zip(d["token_id"], d["lineup"])) == {"A": "both_official", "B": "unknown", "C": "unknown"}

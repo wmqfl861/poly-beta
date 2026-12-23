@@ -101,7 +101,7 @@
   "ligue_poly/research/__init__.py": "0b6bae48e15b1bd1bcb3609743694f02f17bcdc103e0cb74bebc0340f09ce6b4",
   "ligue_poly/research/calibrate.py": "ff95a711472eefe7ae8dce7516d75cecc97abc017bb2fc3b8b54138986aa927c",
   "ligue_poly/research/harness.py": "ff8ca07a46f45d0346ac93bbcc13d2ae06885451392fa43a6978d3fb27fce119",
-  "ligue_poly/research/ledger.py": "bab17ae6e6d7f8b15fc474c68296d3aba53be37735784c18690c956700ef519c",
+  "ligue_poly/research/ledger.py": "8ff35cc8361a45de47a38e2ce68d55a8d301d8d324c13b4a62665aa69515bf6b",
   "ligue_poly/research/model_lab.py": "f54ef1bec52bf013f52929cc54852ec1ea500c75c6bde0b0162201eea9bbe18f",
   "ligue_poly/research/player_layer.py": "1a53725ca45cdf5f27654b35d3e6e5b5a8ec4356eb4da5877f3b1e15278e7334",
   "ligue_poly/runner.py": "a626f451797c85be19cc82880b32bf0f0b3ae3802d2e1362dc57d0f4a73d1461",

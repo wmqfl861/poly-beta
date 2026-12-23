@@ -51,7 +51,7 @@ from zoneinfo import ZoneInfo
 from nbapoly.espn import EspnGame
 from nbapoly.http import HttpError, JsonClient
 from nbapoly.polymarket import Market, UnsupportedMarket, came_true, parse_market
-from nbapoly.polymarket_client import GAMMA_URL, MAX_PRICES_SPAN, NBA_TAG_ID, token_prices
+from nbapoly.polymarket_client import GAMMA_URL, NBA_TAG_ID, token_prices
 from nbapoly.pricing import outcome_probability
 from nbapoly.scan import MAX_START_GAP
 from nbapoly.scoredist import implied_by_lines, simulate
@@ -141,7 +141,7 @@ def fetch(
     for done, token in enumerate(missing, start=1):
         try:
             points = token_prices(
-                http, token, wanted[token] - MAX_PRICES_SPAN, wanted[token], bucket_seconds=600
+                http, token, wanted[token] - timedelta(days=14), wanted[token], bucket_seconds=600
             )
         except HttpError as exc:
             failed += 1

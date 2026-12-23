@@ -7,8 +7,9 @@ of 400 bets still swings by five points either way. Two measures need far fewer:
   price moves toward it by the start of play. The slope of (closing price - price a little
   later) on (model - price then) is the share of the disagreement the market came round to:
   0 when the model only adds noise, 1 when it was right all along. The two prices have to
-  be two readings. With one, whatever was off in it (a wide book, a stale order) stands on
-  both sides, and a model that knows nothing seems to have called its going away.
+  be two readings, the further apart the better. With one, whatever was off in it stands on
+  both sides, and a model that knows nothing seems to have called its going away. What is
+  still off in the second reading (an order nobody took back for hours) counts all the same.
 * **Closing value.** Closing price less what was paid, fee included.
 
 Bets on one match win and lose together, so every error here is taken over matches.
@@ -111,8 +112,10 @@ def verdict(
     """In words, and the same words until the next checkpoint.
 
     ``estimate`` is given a mask of the rows to use, ``when`` says when each row became
-    known. Matches count in the order in which they came in; the first look that crosses
-    a bound settles the matter, and after the last one there is nothing left to wait for."""
+    known. Matches count in the order in which they came in, with the rows known by the time
+    the last of them did: what turns up later cannot change a look that has been taken. The
+    first look that crosses a bound settles the matter, and after the last one there is
+    nothing left to wait for."""
     first: dict[Hashable, float] = {}
     for group, moment in zip(groups, when, strict=True):
         first[group] = min(moment, first.get(group, math.inf))
@@ -124,8 +127,9 @@ def verdict(
         if len(order) < look:
             break
         seen = look
-        among = set(order[:look])
-        found = estimate(np.array([g in among for g in groups], dtype=bool))
+        among, taken = set(order[:look]), first[order[look - 1]]
+        rows = zip(groups, when, strict=True)
+        found = estimate(np.array([g in among and moment <= taken for g, moment in rows], dtype=bool))
         if not math.isfinite(found.error):
             continue
         if found.value - Z * found.error > floor:
