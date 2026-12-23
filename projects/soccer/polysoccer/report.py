@@ -10,9 +10,9 @@ from polybeta.core import evidence
 
 from . import VERSION
 from .contracts import LEAGUES
-from .rules import MAKE_EDGE, MAX_SPREAD, PRICES, STAKE, TRUST
+from .rules import MAKE_EDGE, MAX_SPREAD, PRICES, STAKE, TRUST, bets_on
 from .scan import LAST
-from .settle import CLOSE_FROM_SCAN, of_this_kickoff
+from .settle import CLOSE_FROM_SCAN, MIN_SHARES, of_this_kickoff
 from .store import Store, moment
 from .study import Study
 
@@ -255,25 +255,26 @@ def trust(trades: Sequence[dict]) -> tuple[evidence.Estimate, evidence.Estimate]
 
 
 def replay(trades: Sequence[dict], tick: float = 0.01) -> list[dict]:
-    """The bids of ``rules.decide`` that these trades would have hit, one stake per side of a
-    contract, for whoever came first at his price. The bid is one step above the one that was
-    hit where the rules allow it and the book had room, else it is the same."""
-    spent: dict[tuple, float] = defaultdict(float)
-    out = []
+    """What the rules would have bought from these sales, for whoever came first at his price.
+
+    The history has no books, so what ``rules.decide`` would have bid is known only from
+    above: here every bid stands at the most a share is worth to it. That pays more than the
+    real bid would, and takes sales after a fall that the real one would have been too low
+    for, so on this count what comes out is rather too low than too high. As in the ledger a contract keeps
+    the side it began on, gets one stake, and fewer than ``MIN_SHARES`` are no purchase."""
+    sides: dict[str, str] = {}
+    held: dict[str, list[dict]] = defaultdict(list)
     for row in sorted(trades, key=lambda r: -r["hours"]):
-        if row["seen_mid"] is None or row["seen_fair"] < row["seen_mid"]:
+        if row["seen_mid"] is None or row["seen_fair"] < row["seen_mid"] or not bets_on(row["family"]):
             continue
         value = row["seen_mid"] + TRUST * (row["seen_fair"] - row["seen_mid"])
-        limit = math.floor((value - MAKE_EDGE) / tick + 1e-9) * tick
-        if limit < row["bid"] - 1e-9:
+        price = math.floor((value - MAKE_EDGE) / tick + 1e-9) * tick
+        if not PRICES[0] <= price <= PRICES[1] or sides.setdefault(row["yes"], row["side"]) != row["side"]:
             continue
-        room = limit >= row["bid"] + tick - 1e-9 and 2 * (row["mid"] - row["bid"]) >= 2 * tick - 1e-9
-        price, key = row["bid"] + tick * room, (row["yes"], row["side"])
-        shares = min(row["size"], (STAKE - spent[key]) / price)
-        if shares > 1e-9:
-            spent[key] += shares * price
-            out.append({**row, "price": price, "filled": shares})
-    return out
+        left = STAKE - sum(r["filled"] * r["price"] for r in held[row["yes"]])
+        if price >= row["bid"] - 1e-9 and left > 1e-9:
+            held[row["yes"]].append({**row, "price": price, "filled": min(row["size"], left / price)})
+    return [r for rows in held.values() if sum(r["filled"] for r in rows) >= MIN_SHARES for r in rows]
 
 
 def replay_text(trades: Sequence[dict], matches: int) -> str:
@@ -285,11 +286,12 @@ def replay_text(trades: Sequence[dict], matches: int) -> str:
         rows = [r for r in hit if r[end] is not None]
         gain = [r["filled"] * (r[end] - r["price"]) for r in rows]
         ends[end] = evidence.ratio(gain, [r["filled"] * r["price"] for r in rows], [r["match"] for r in rows])
-    bids, spent = len({(r["yes"], r["side"]) for r in hit}), sum(r["filled"] * r["price"] for r in hit)
+    bids, spent = len({r["yes"] for r in hit}), sum(r["filled"] * r["price"] for r in hit)
     return (
-        f"照现在的规则每 3 小时看一次盘、每次都排在最前面，会成交 {bids} 张挂单，分在 "
+        f"照现在的规则每 3 小时看一次盘、每次都排在最前面，会买到 {bids} 个合约，分在 "
         f"{len({r['match'] for r in hit})} 场（一共 {matches} 场），花 {spent:.0f} 美元。"
         f"每 100 美元到收盘时赚 {_estimate(ends['close'])} 美元，按最后赔付算 {_estimate(ends['paid'])} 美元。"
+        "历史里没有盘口，挂单价一律按规则肯出的最高价算，这一点偏保守；每次都排在最前面，这一点偏乐观。"
     )
 
 

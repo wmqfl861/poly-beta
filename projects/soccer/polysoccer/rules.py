@@ -46,6 +46,8 @@ FAR = 0.04
 # Offers are not taken. Where the fitted price promised a cent or more after the fee, the
 # close bore out 1.4 cents before the fee, and the fee is 0.9: nothing was left in the last third.
 
+UNTRIED = ("score",)
+"""Families that are priced and recorded but not bet on: the study leaves exact scores out."""
 PRICES = (0.05, 0.95)
 MAX_SPREAD = 0.12
 STAKE = 20.0
@@ -79,6 +81,10 @@ class Bet:
     """What a share is taken to be worth."""
     queue: float
     """Shares already bid at the same price."""
+
+
+def bets_on(family: str) -> bool:
+    return family not in UNTRIED
 
 
 def runs_out(at: datetime, hours: float) -> datetime:
@@ -123,6 +129,8 @@ def decide(quote: Quote, hours: float) -> Bet | None:
     """The bid on this contract now, if any, on the side that the fitted price favours."""
     middle, spread = quote.yes.mid, quote.yes.spread
     if middle is None or spread is None or spread > MAX_SPREAD + 1e-9 or hours <= BIDS_END:
+        return None
+    if not bets_on(quote.listing.contract.family):
         return None
     gap = quote.fair - middle
     if abs(gap) > FAR:

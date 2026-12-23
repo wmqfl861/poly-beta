@@ -94,3 +94,10 @@ def test_never_crosses_the_offer():
             bet = decide(asked, 10)
             book = asked.yes if bet is None or bet.side == "yes" else asked.no
             assert bet is None or book.bid <= bet.price < book.ask
+
+
+def test_exact_scores_are_not_bet_on():
+    """The study leaves them out, so nothing is known about them."""
+    score = next(i for i in M.LISTINGS.values() if i.contract.kind == "score")
+    asked = quote(0.12, 0.13, half=0.03)
+    assert decide(asked, 10) and decide(Quote(score, asked.yes, asked.no, asked.fair, asked.error), 10) is None

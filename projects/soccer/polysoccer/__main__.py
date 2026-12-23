@@ -73,7 +73,7 @@ def main(argv: Sequence[str] | None = None, client: Client | None = None, now: d
             done = settle(store, client, now)
             print(
                 f"收盘价 {done.closes} 个"
-                f"{f'（另有 {done.unsound} 个只有一边挂单，不算）' if done.unsound else ''}，挂单成交 {done.fills} 笔、没成交 {done.unfilled} 笔"
+                f"{f'（另有 {done.unsound} 个分不清是不是真的有人买卖，不记）' if done.unsound else ''}，挂单成交 {done.fills} 笔、没成交 {done.unfilled} 笔"
                 f"{f'、查不到作废 {done.void} 笔' if done.void else ''}，"
                 f"有结果的合约 {done.paid} 个（还在等 {done.waiting} 个），结清注单 {done.bets} 笔"
             )

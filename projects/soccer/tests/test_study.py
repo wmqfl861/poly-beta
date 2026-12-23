@@ -192,29 +192,30 @@ def test_how_far_to_trust_the_fitted_price():
 
 def deal(hours: float, bid: float, **changes) -> dict:
     """A hit bid in a book three cents to either side of 0.50, worth 0.52 by the fit."""
-    row = {"match": "a", "yes": "1", "side": "yes", "hours": hours, "bid": bid, "size": 10.0, "mid": 0.50}
+    row = {"match": "a", "yes": "1", "side": "yes", "hours": hours, "bid": bid, "size": 10.0, "mid": 0.50, "family": "half"}
     return row | {"seen_mid": 0.50, "seen_fair": 0.52, "close": 0.51, "paid": 1.0} | changes
 
 
-def test_replays_what_the_rules_would_have_bid():
+def test_replays_what_the_rules_would_have_bought():
     from polysoccer.report import replay, replay_text
     from polysoccer.rules import MAKE_EDGE, STAKE, TRUST
 
     top = int((0.50 + TRUST * 0.02 - MAKE_EDGE) * 100 + 1e-9) / 100
-    (low,) = replay([deal(20, 0.45)])
-    assert low["price"] == pytest.approx(0.46)  # a step above the bid that was there
-    (joined,) = replay([deal(20, top)])
-    assert joined["price"] == top
-    (tight,) = replay([deal(20, 0.47, mid=0.475)])
-    assert tight["price"] == 0.47  # no room between bid and offer
+    for bid in (0.45, top):  # what it paid is what it would have bid at most, not what the seller took
+        assert [r["price"] for r in replay([deal(20, bid)])] == [pytest.approx(top)]
     assert not replay([deal(20, top + 0.01)])  # more than a share is worth to it
     assert not replay([deal(20, 0.45, seen_fair=0.49)])  # it would have bid for the other side
     assert not replay([deal(20, 0.45, seen_mid=None, seen_fair=None)])
+    assert not replay([deal(20, 0.45, family="score")])
+    assert not replay([deal(20, 0.45, size=4.9)]) and len(replay([deal(20, 0.45, size=3.0), deal(9, 0.45, size=3.0)])) == 2
     # One stake in all, the earliest sales first.
     many = replay([deal(h, 0.45, size=30.0, close=None) for h in (2, 20, 10)])
     assert [r["hours"] for r in many] == [20, 10] and sum(r["filled"] * r["price"] for r in many) == pytest.approx(STAKE)
+    # The contract stays with the side it began on, as in the ledger.
+    turned = [deal(20, 0.45), deal(10, 0.45, side="no")]
+    assert [r["side"] for r in replay(turned)] == ["yes"] and len(replay([turned[0], turned[1] | {"yes": "2"}])) == 2
     said = replay_text([deal(20, 0.45), deal(19, 0.45, match="b", yes="2")], 3)
-    assert "2 张挂单" in said and "2 场（一共 3 场）" in said and "赚 +10.9" in said
+    assert "2 个合约" in said and "2 场（一共 3 场）" in said and f"赚 +{100 * (0.51 - top) / top:.1f}" in said
     assert "一笔也碰不上" in replay_text([], 3)
 
 
