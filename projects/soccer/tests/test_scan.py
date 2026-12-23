@@ -30,7 +30,7 @@ def test_records_the_match_its_prices_and_a_bet(store):
     assert (bet["version"], bet["side"], bet["yes"]) == (VERSION, "yes", FIRST.yes)
     assert bet["filled"] is None and bet["until"] is None and bet["state"] == "open"
     assert bet["fair"] == pytest.approx(market.true[FIRST.yes], abs=0.01)
-    assert "to score first" in seen.lines[0]
+    assert "to score first" in seen.lines[0] and seen.lines[0].startswith("挂单") and seen.takes == 0
     # Only the thin markets are quoted; the main ones are what they are compared with.
     kinds = {r["family"] for r in store.rows("SELECT DISTINCT c.family FROM quotes JOIN contracts c USING(yes)")}
     assert kinds == {"team_over", "spread", "half", "score", "first"}
@@ -68,6 +68,74 @@ def test_a_bid_stands_moves_and_is_withdrawn(store):
     assert new["price"] == pytest.approx(old["price"] - 0.02)
     scan(store, market, M.before(1), ["es2"])  # line-ups
     assert bets(store)[1]["until"] == stamp(M.before(1)) and len(bets(store)) == 2
+
+
+def cheap(off: float = -0.035) -> M.Market:
+    """One thin market so far off, in a book two cents wide, that its offer is worth taking."""
+    market = M.Market(half=0.005)
+    market.half = {"first-to-score-home": 0.01}
+    market.shift = {"first-to-score-home": off}
+    return market
+
+
+def test_takes_an_offer_once_and_bids_as_if_it_had_not(store):
+    market = cheap()
+    seen = scan(store, market, M.before(20), ["es2"])
+    assert (seen.takes, seen.bids) == (1, 1)
+    taken, bid = bets(store)
+    price = round(market.mid(FIRST.yes) + 0.01, 3)
+    assert (taken["style"], taken["side"], taken["price"]) == ("take", "yes", pytest.approx(price))
+    assert taken["fee"] == pytest.approx(0.05 * price * (1 - price)) and taken["value"] == taken["fair"]
+    assert taken["shares"] * (taken["price"] + taken["fee"]) == pytest.approx(20)
+    assert taken["filled"] == taken["shares"] and taken["until"] == taken["at"] == stamp(M.before(20))
+    assert (bid["style"], bid["side"], bid["fee"], bid["filled"], bid["until"]) == ("make", "yes", 0, None, None)
+    take, make = seen.lines
+    assert take.startswith("吃单") and f"连手续费 {taken['price'] + taken['fee']:.3f}" in take and make.startswith("挂单")
+    seen = scan(store, market, M.before(17), ["es2"])  # still cheap: one stake is enough
+    assert (seen.takes, seen.bids, seen.withdrawn) == (0, 0, 0) and len(bets(store)) == 2
+
+
+def test_the_bids_are_the_same_with_the_offers_or_without(monkeypatch):
+    """The side of the bids is settled by the first bid, that of the offer by the offer."""
+    from polysoccer import rules
+    from polysoccer.store import Store
+
+    made = []
+    for offers in (True, False):
+        if not offers:
+            monkeypatch.setattr(rules, "take", lambda *_: None)
+        store = Store(":memory:")
+        for hours, off in ((30, 0.02), (27, -0.035), (24, 0.02), (21, -0.035)):
+            scan(store, cheap(off), M.before(hours), ["es2"])
+        made.append([{k: v for k, v in b.items() if k != "id"} for b in bets(store) if b["style"] == "make"])
+        taken = [b for b in bets(store) if b["style"] == "take"]
+        assert [(b["side"], b["hours"]) for b in taken] == ([("yes", 27)] if offers else [])
+        store.close()
+    assert made[0] == made[1] and {b["side"] for b in made[0]} == {"no"}
+
+
+def test_a_file_begun_when_there_were_only_bids_goes_on(tmp_path):
+    from polysoccer import store as W
+
+    path = tmp_path / "old.sqlite"
+    old = W.SCHEMA.replace(" style TEXT NOT NULL DEFAULT 'make',", "").replace(" fee REAL NOT NULL DEFAULT 0,", "")
+    assert "style" not in old and "fee REAL" not in old
+    db = sqlite3.connect(path)
+    db.executescript(old)
+    db.execute(
+        "INSERT INTO bets(version, scan, match, yes, token, side, at, hours, price, shares, fair, error, value, queue)"
+        " VALUES('anchor-2', 1, 'm', 'y', 'y', 'yes', 'x', 9, 0.4, 50, 0.5, 0.01, 0.42, 0)"
+    )
+    db.commit()
+    db.close()
+    for _ in range(2):  # opening it again changes nothing more
+        kept = W.Store(path)
+        (bid,) = bets(kept)
+        assert (bid["style"], bid["fee"], bid["price"]) == ("make", 0, 0.4)
+        kept.close()
+    kept = W.Store(path)
+    assert scan(kept, cheap(), M.before(20), ["es2"]).takes == 1
+    kept.close()
 
 
 def test_never_bets_the_other_side_of_an_earlier_bid(store):
@@ -108,7 +176,7 @@ def test_a_scan_that_fails_half_way_leaves_nothing(tmp_path, monkeypatch, capsys
         raise sqlite3.OperationalError("disk I/O error")
 
     path = tmp_path / "s.sqlite"
-    monkeypatch.setattr(rules, "decide", broken)
+    monkeypatch.setattr(rules, "make", broken)
     assert cli.main(["--db", str(path), "--leagues", "es2", "scan"], M.Market(), M.before(20)) == 2
     assert "什么都没记" in capsys.readouterr().err
     kept = Store(path)

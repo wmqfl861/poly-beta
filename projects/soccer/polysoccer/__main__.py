@@ -86,7 +86,7 @@ def main(argv: Sequence[str] | None = None, client: Client | None = None, now: d
             return 2
         print(
             f"{seen.matches} 场在 36 小时内开球，{seen.priced} 场定了价；"
-            f"新报价 {seen.quotes} 条，挂单 {seen.bids} 笔，撤单 {seen.withdrawn} 笔"
+            f"新报价 {seen.quotes} 条，吃单 {seen.takes} 笔，挂单 {seen.bids} 笔，撤单 {seen.withdrawn} 笔"
         )
         for line in seen.lines:
             print(line)

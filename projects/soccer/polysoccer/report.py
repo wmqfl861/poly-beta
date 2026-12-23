@@ -10,7 +10,7 @@ from polybeta.core import evidence
 
 from . import VERSION
 from .contracts import LEAGUES
-from .rules import MAKE_EDGE, MAX_SPREAD, PRICES, STAKE, TRUST, bets_on
+from .rules import MAKE_EDGE, MAX_SPREAD, PRICES, STAKE, TRUST, bets_on, worth_taking
 from .scan import LAST
 from .settle import CLOSE_FROM_SCAN, MIN_SHARES, of_this_kickoff
 from .store import Store, moment
@@ -121,32 +121,42 @@ def bet_rows(store: Store, version: str = VERSION) -> list[dict]:
 
 
 def closing_value(rows: Sequence[dict]) -> evidence.Estimate:
-    """Closing price less bid per share bought: a bid that was hit for a fifth of its size
+    """Closing price less cost per share bought: a bid that was hit for a fifth of its size
     counts for a fifth."""
     return evidence.ratio(
-        [r["filled"] * (r["close"] - r["price"]) for r in rows],
+        [r["filled"] * (r["close"] - r["price"] - r["fee"]) for r in rows],
         [r["filled"] for r in rows],
         [r["match"] for r in rows],
     )
 
 
-def bet_table(rows: Sequence[dict]) -> list[str]:
+STYLES = {"take": "吃单", "make": "挂单"}
+
+
+def _bet_line(name: str, rows: Sequence[dict]) -> str:
     states = [r["state"] for r in rows]
     done = [r for r in rows if r["state"] == "settled"]
     closed = [r for r in done if r["close"] is not None]
-    spent = [r["filled"] * r["price"] for r in done]
-    won = [r["filled"] * (r["paid"] - r["price"]) for r in done]
+    spent = [r["filled"] * (r["price"] + r["fee"]) for r in done]
+    won = [r["filled"] * (r["paid"] - r["price"] - r["fee"]) for r in done]
     back = evidence.ratio(won, spent, [r["match"] for r in done]) if done else evidence.EMPTY
     said = evidence.verdict(
         lambda keep: closing_value([r for r, k in zip(closed, keep, strict=True) if k]),
         [r["match"] for r in closed],
         [moment(max(r["settled_at"], r["close_at"] or "")).timestamp() for r in closed],
     )
+    return (
+        f"| {name} | {len(rows)} | {states.count('unfilled')} | {states.count('open')} | {len(done)} | "
+        f"{len({r['match'] for r in done})} | {_estimate(closing_value(closed))} | {_estimate(back)} | {said} |"
+    )
+
+
+def bet_table(rows: Sequence[dict]) -> list[str]:
+    """A line for each way of buying, which are never added together."""
     lines = [
-        "| 挂单 | 没成交 | 等结算 | 已结算 | 场次 | 收盘价值（分/份） | 收益率 % | 结论 |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- |",
-        f"| {len(rows)} | {states.count('unfilled')} | {states.count('open')} | {len(done)} | "
-        f"{len({r['match'] for r in done})} | {_estimate(closing_value(closed))} | {_estimate(back)} | {said} |",
+        "| 方式 | 记下 | 没成交 | 等结算 | 已结算 | 场次 | 扣费后收盘价值（分/份） | 收益率 % | 结论 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        *(_bet_line(name, [r for r in rows if r["style"] == style]) for style, name in STYLES.items()),
     ]
     void = sum(r["state"] == "void" for r in rows)
     if void:
@@ -179,13 +189,15 @@ def report(store: Store, version: str = VERSION) -> str:
             *movement_table(rows),
             "",
             f"结论（全部盘口合在一起）：{movement_verdict(rows)}。追回不到 {100 * USEFUL:.0f}% 就算没有用，"
-            f"现在的下注规则按 {100 * TRUST:.0f}% 算。这里只看算出来的价有没有信息；"
+            f"现在的挂单规则按 {100 * TRUST:.0f}% 算。这里只看算出来的价有没有信息；"
             "付完差价和手续费还赚不赚，看下面的模拟下注。",
         ]
     else:
         parts.append("还没有报价记录。")
     parts += ["", "## 模拟下注", "", *bet_table(bet_rows(store, version)), ""]
     parts.append(
+        "两种各记各的，互不影响：同一个合约可以既吃过又挂着，各最多一份。"
+        "吃单要付差价和手续费，扣完还赚，才说明算出来的价比市场准。"
         "挂单的收盘价值里有买卖价差：没有任何信息的挂单，只要成交对手也没有信息，照样是正的。"
         "所以挂单有优势只说明这样挂能赚到差价，算出来的价准不准看上面那张表。"
     )
@@ -255,9 +267,9 @@ def trust(trades: Sequence[dict]) -> tuple[evidence.Estimate, evidence.Estimate]
 
 
 def replay(trades: Sequence[dict], tick: float = 0.01) -> list[dict]:
-    """What the rules would have bought from these sales, for whoever came first at his price.
+    """What the bids would have bought from these sales, for whoever came first at his price.
 
-    The history has no books, so what ``rules.decide`` would have bid is known only from
+    The history has no books, so what ``rules.make`` would have bid is known only from
     above: here every bid stands at the most a share is worth to it. That pays more than the
     real bid would, and takes sales after a fall that the real one would have been too low
     for, so on this count what comes out is rather too low than too high. As in the ledger a contract keeps
@@ -275,19 +287,65 @@ def replay(trades: Sequence[dict], tick: float = 0.01) -> list[dict]:
             continue
         left = STAKE - sum(r["filled"] * r["price"] for r in held[row["yes"]])
         if price >= row["bid"] - 1e-9 and left > 1e-9:
-            held[row["yes"]].append({**row, "price": price, "filled": min(row["size"], left / price)})
+            # The fee is paid by whoever sells to the bid.
+            held[row["yes"]].append({**row, "price": price, "fee": 0.0, "filled": min(row["size"], left / price)})
     return [r for rows in held.values() if sum(r["filled"] for r in rows) >= MIN_SHARES for r in rows]
+
+
+def replay_takes(trades: Sequence[dict], looked: bool = True) -> list[dict]:
+    """What the rules would have taken, as far as the trades can prove it: the first offer on
+    each contract that was cheap enough and that somebody else took.
+
+    ``looked``: only those that the program must have found when it last looked, since the
+    price did not move from then until the trade. Offers that stood there and were never
+    taken by anybody leave no trace, so there were more. The size is that of the trade."""
+    held: dict[str, dict] = {}
+    for row in sorted(trades, key=lambda r: -r["hours"]):
+        if row["yes"] in held or not bets_on(row["family"]) or (looked and not row["stood"]):
+            continue
+        price, fair = 1 - row["bid"], 1 - row["seen_fair" if looked else "fair"]
+        if row["size"] < MIN_SHARES or not worth_taking(fair, price, row["fee"]):
+            continue
+        cost = price + row["fee"]
+        ends = {end: None if row[end] is None else 1 - row[end] for end in ("close", "paid")}
+        held[row["yes"]] = {**row, **ends, "price": price, "filled": min(row["size"], STAKE / cost)}
+    return list(held.values())
+
+
+def _per_hundred(rows: Sequence[dict], end: str) -> evidence.Estimate:
+    """Gained by then for a hundred dollars spent, fee included."""
+    known = [r for r in rows if r[end] is not None]
+    cost = [r["price"] + r["fee"] for r in known]
+    return evidence.ratio(
+        [r["filled"] * (r[end] - c) for r, c in zip(known, cost, strict=True)],
+        [r["filled"] * c for r, c in zip(known, cost, strict=True)],
+        [r["match"] for r in known],
+    )
+
+
+def takes_text(trades: Sequence[dict], matches: int) -> str:
+    said = []
+    for looked, what in (
+        (False, "照现在的规则够便宜、当时真有人吃掉的卖单"),
+        (True, "其中上次看盘到被吃掉之间价格没动过、每 3 小时看一次盘一定吃得到的"),
+    ):
+        rows = replay_takes(trades, looked)
+        if not rows:
+            said.append(f"{what}一个也没有。")
+            continue
+        said.append(
+            f"{what}有 {len(rows)} 个合约，分在 {len({r['match'] for r in rows})} 场（一共 {matches} 场）："
+            f"扣掉手续费，每 100 美元到收盘时赚 {_estimate(_per_hundred(rows, 'close'))} 美元，"
+            f"按最后赔付算 {_estimate(_per_hundred(rows, 'paid'))} 美元。"
+        )
+    return "".join(said) + "没人碰过的卖单在历史里看不到，所以实际能吃到的比这多。"
 
 
 def replay_text(trades: Sequence[dict], matches: int) -> str:
     hit = replay(trades)
     if not hit:
-        return "照现在的规则挂单，这些成交一笔也碰不上。"
-    ends = {}
-    for end in ("close", "paid"):
-        rows = [r for r in hit if r[end] is not None]
-        gain = [r["filled"] * (r[end] - r["price"]) for r in rows]
-        ends[end] = evidence.ratio(gain, [r["filled"] * r["price"] for r in rows], [r["match"] for r in rows])
+        return "照现在的规则，这些成交一笔也碰不上。"
+    ends = {end: _per_hundred(hit, end) for end in ("close", "paid")}
     bids, spent = len({r["yes"] for r in hit}), sum(r["filled"] * r["price"] for r in hit)
     return (
         f"照现在的规则每 3 小时看一次盘、每次都排在最前面，会买到 {bids} 个合约，分在 "
@@ -318,10 +376,12 @@ def study_text(result: Study) -> str:
         spread, gap = trust(result.trades)
         parts += [
             f"挂在中间价下面的部分，收盘时还值 {_estimate(spread)} %；算出来的价比中间价高出的部分，"
-            f"收盘时跟过来 {_estimate(gap)} %。下注规则按 {100 * TRUST:.0f}% 算，因为它用的是上次看盘时的价，"
+            f"收盘时跟过来 {_estimate(gap)} %。挂单按 {100 * TRUST:.0f}% 算，因为它用的是上次看盘时的价，"
             "旧一点，跟过来的也少一点。",
             "",
-            replay_text(result.trades, result.matches),
+            "**挂单**：" + replay_text(result.trades, result.matches),
+            "",
+            "**吃单**：" + takes_text(result.trades, result.matches),
             "",
         ]
     known = Counter({why: n for why, n in result.skipped.items() if not why.startswith("不做的盘口")})

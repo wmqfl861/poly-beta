@@ -18,14 +18,14 @@ def test_scan_settle_report(tmp_path, capsys):
     market.shift = {"first-to-score-home": -0.03}
     db = ["--db", str(tmp_path / "new" / "soccer.sqlite"), "--leagues", "es2"]
     code, out, _ = run(capsys, *db, "scan", market=market, hours=20)
-    assert code == 0 and "1 场在 36 小时内开球，1 场定了价" in out and "西乙 RCD Mallorca – Burgos CF" in out
+    assert code == 0 and "1 场在 36 小时内开球，1 场定了价" in out and "吃单 0 笔，挂单 1 笔" in out and "西乙 RCD Mallorca – Burgos CF" in out
     sold = {"time": int(M.before(15).timestamp()), "token": M.LISTINGS["first-to-score-home"].yes, "side": "SELL"}
     market.done[M.LISTINGS["first-to-score-home"].condition] = [{**sold, "price": 0.4, "size": 999}]
     market.paid = {i.yes: 1.0 for i in M.LISTINGS.values()}
     code, out, _ = run(capsys, *db, "settle", market=market, hours=-3)
     assert code == 0 and "结清注单 1 笔" in out
     code, out, _ = run(capsys, *db, "report", market=market, hours=-3)
-    assert code == 0 and "| 1 | 0 | 0 | 1 | 1 |" in out
+    assert code == 0 and "| 挂单 | 1 | 0 | 0 | 1 | 1 |" in out and "| 吃单 | 0 |" in out
 
 
 def test_trouble_shows_in_the_exit_code(tmp_path, capsys):

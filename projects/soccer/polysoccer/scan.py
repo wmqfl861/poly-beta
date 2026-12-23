@@ -51,6 +51,7 @@ class Seen:
     matches: int = 0
     priced: int = 0
     quotes: int = 0
+    takes: int = 0
     bids: int = 0
     withdrawn: int = 0
     skipped: Counter = field(default_factory=Counter)
@@ -125,7 +126,8 @@ def scan(
         for quote in rules.quotes(match, books, fitted):
             priced.add(quote.listing.yes)
             seen.quotes += _record_quote(store, match, quote, number, now, hours)
-            _bet(store, match, quote, number, now, hours, seen)
+            _take(store, match, quote, number, now, hours, seen)
+            _bid(store, match, quote, number, now, hours, seen)
         for row in _standing(store, match.key):
             if row["yes"] not in priced:  # no book for it this time
                 _withdraw(store, match.key, now, seen, row["yes"])
@@ -218,15 +220,29 @@ def _withdraw(store: Store, match: str, now: datetime, seen: Seen, yes: str | No
     )
 
 
-def _bet(
+def _take(
     store: Store, match: Match, quote: rules.Quote, number: int, now: datetime, hours: float, seen: Seen
 ) -> None:
-    """At most one purchase per contract and version. A bid stands until the next look
-    asks for another price or for none."""
+    """Offers are taken once per contract and version, whatever is or was bid."""
     token = quote.listing.yes
-    past = store.rows("SELECT * FROM bets WHERE yes=? AND version=?", (token, VERSION))
+    if store.rows("SELECT 1 FROM bets WHERE yes=? AND version=? AND style='take'", (token, VERSION)):
+        return
+    bet = rules.take(quote, hours)
+    if bet is not None:
+        _put_down(store, match, bet, number, now, hours, seen)
+
+
+def _bid(
+    store: Store, match: Match, quote: rules.Quote, number: int, now: datetime, hours: float, seen: Seen
+) -> None:
+    """At most one stake per contract and version is bought by bids. A bid stands until the
+    next look asks for another price or for none."""
+    token = quote.listing.yes
+    past = store.rows(
+        "SELECT * FROM bets WHERE yes=? AND version=? AND style='make' ORDER BY id", (token, VERSION)
+    )
     standing = next((row for row in past if row["until"] is None), None)
-    bet = rules.decide(quote, hours)
+    bet = rules.make(quote, hours)
     if (
         bet is not None
         and standing is not None
@@ -236,23 +252,32 @@ def _bet(
         return
     if standing is not None:
         _withdraw(store, match.key, now, seen, token)
-    if bet is None:
-        return
     # A bid may have been filled already, which only the trades will tell: from here on the
-    # contract stays with the side it began on, and ``settle`` stops at one stake in all.
-    if past and past[0]["side"] != bet.side:
-        return
-    listing = quote.listing
+    # bids stay with the side they began on, and ``settle`` stops at one stake in all.
+    if bet is not None and not (past and past[0]["side"] != bet.side):
+        _put_down(store, match, bet, number, now, hours, seen)
+
+
+def _put_down(
+    store: Store, match: Match, bet: rules.Bet, number: int, now: datetime, hours: float, seen: Seen
+) -> None:
+    quote, listing, taken = bet.quote, bet.quote.listing, bet.style == "take"
     store.add(
-        "bets", version=VERSION, scan=number, match=match.key, yes=token,
-        token=listing.yes if bet.side == "yes" else listing.no, side=bet.side,
-        at=stamp(now), hours=hours, price=bet.price, shares=bet.shares,
+        "bets", version=VERSION, scan=number, match=match.key, yes=listing.yes,
+        token=listing.yes if bet.side == "yes" else listing.no, side=bet.side, style=bet.style,
+        at=stamp(now), hours=hours, price=bet.price, fee=bet.fee, shares=bet.shares,
         fair=quote.fair if bet.side == "yes" else 1 - quote.fair, error=quote.error, value=bet.value,
         queue=bet.queue,
+        # What is taken is bought there and then: nothing is left standing.
+        until=stamp(now) if taken else None, filled=bet.shares if taken else None,
     )  # fmt: skip
-    seen.bids += 1
+    if taken:
+        seen.takes += 1
+    else:
+        seen.bids += 1
+    paid = f"连手续费 {bet.price + bet.fee:.3f}，" if taken else ""
     seen.lines.append(
-        f"{LEAGUES[match.league]} {match.home} – {match.away}｜"
-        f"{listing.title}｜{'是' if bet.side == 'yes' else '否'} {bet.price:.3f}，"
+        f"{'吃单' if taken else '挂单'} {LEAGUES[match.league]} {match.home} – {match.away}｜"
+        f"{listing.title}｜{'是' if bet.side == 'yes' else '否'} {bet.price:.3f}，{paid}"
         f"算出来值 {bet.value:.3f}，{bet.shares:.0f} 份"
     )

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import math
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
@@ -237,16 +238,26 @@ class _Match:
         middle, fair = at(self.past.prices[item.yes], when, STALE * 3600), self.fairs(when).get(item.yes)
         return (middle, fair[0]) if fair is not None and history.borne_out(middle, fair[0]) else None
 
-    def _looks(self, item: Listing, hours: float) -> dict:
+    def _looks(self, item: Listing, hours: float, before: float) -> dict:
         """What the program had seen by then, when it looks every ``LOOK`` hours: the last
-        time, and the first time it could have bid, which settles the side for good."""
+        time, and the first time it could have bid, which settles the side of the bids for
+        good; and whether the price stood still from the last time until ``before``."""
         last = min(math.ceil(hours / LOOK) * LOOK, rules.HOURS[1])
         seen = self._look(item, last) or (None, None)
         if item.yes not in self.began:
             looks = (rules.HOURS[1] - n * LOOK for n in range(int(rules.HOURS[1] / LOOK)))
             self.began[item.yes] = next(filter(None, (self._look(item, h) for h in looks)), (None, None))
         first = self.began[item.yes]
-        return {"seen_mid": seen[0], "seen_fair": seen[1], "first_mid": first[0], "first_fair": first[1]}
+        return {
+            "seen_mid": seen[0], "seen_fair": seen[1], "first_mid": first[0], "first_fair": first[1],
+            "stood": seen[0] is not None and self._stood(item, last, before),
+        }  # fmt: skip
+
+    def _stood(self, item: Listing, hours: float, until: float) -> bool:
+        """Whether the price was the same all the way from a look until then."""
+        points, start = self.past.prices[item.yes], self.kickoff - hours * 3600
+        first, last = (bisect_right(points, (when, float("inf"))) for when in (start, until))
+        return len({price for _, price in points[max(first - 1, 0) : last]}) == 1
 
     def trades(self, left_out: Counter) -> list[dict]:
         """Each trade as a bid that was hit: a purchase at p is, for the other side, a bid of
@@ -269,7 +280,7 @@ class _Match:
             if fair is None or not history.borne_out(middle, fair[0]):
                 left_out["成交时价格不全或只有一边挂单（笔）"] += 1
                 continue
-            row = self._common(item) | {"mid": middle, "fair": fair[0]} | self._looks(item, hours)
+            row = self._common(item) | {"mid": middle, "fair": fair[0]} | self._looks(item, hours, before)
             if held == "no":
                 turned = ("mid", "fair", "close", "paid", "seen_mid", "seen_fair", "first_mid", "first_fair")
                 row |= {k: None if row[k] is None else 1 - row[k] for k in turned}

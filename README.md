@@ -119,7 +119,7 @@ poly france watch --once               # 法国：update、fit、news、scan、w
 | germany | `blpoly/paper.py` 的 `RULESET` | 3 |
 | italy | 账本里的规则名 | RULE_GEN v2 |
 | france | `ligue_poly.SAMPLE_ID`，每一行信号和账本都带着 | 2026-12-23 |
-| soccer | `polysoccer.VERSION`，每次扫描、每个报价和每笔注单都带着 | anchor-2 |
+| soccer | `polysoccer.VERSION`，每次扫描、每个报价和每笔注单都带着 | anchor-3 |
 
 每份旧样本到哪个版本为止、为什么换，记在 `docs/samples.md`。
 

@@ -1,16 +1,16 @@
 {
  "source": "2026-12-23 在 poly-beta 里新写，用共用规则 polybeta.core",
  "files": {
-  "polysoccer/__init__.py": "e91511be76f19ec0bf5624d14fee1b74a8e4fba6b5bf3b820ef3f6d6a41aefef",
-  "polysoccer/__main__.py": "449e6b29005b4971ddc84e4f7ecd8bc2d77d816ab5129e6d5cac6addc227476f",
+  "polysoccer/__init__.py": "1554ee63d4eb9349fee8b6b514fcaddec4e2ad29b2cfe8e667dfd9c69e0d6b64",
+  "polysoccer/__main__.py": "a11f7b893abc1c1f0da8b6840f7a91f25ca33d60bbd29ac49c705fd1cf0597e0",
   "polysoccer/contracts.py": "b4d58bfdbb1f505033c50bc6121c54c98e20d4af480de600018c217951514ba5",
   "polysoccer/history.py": "10ee4dbcc771662e9adbf8e9c49a9038432077e22e5e69dc0aa665b0e52b4e84",
   "polysoccer/model.py": "308fca0bd8a82124de4d63224228f50af8d44afa02dd2fe36a5b1d517900a38d",
-  "polysoccer/report.py": "792221f56fbf43b8f837ed7bd7677b038f65cc1ecc5630a97b1ed124096d31e3",
-  "polysoccer/rules.py": "76e74b4a2023413eac5c8fe71ff704f205253f648f2edf87433da33a61b43f42",
-  "polysoccer/scan.py": "5d370af96ed2cd1dbcdb49d119dfee8f6570f6e6b45f897f554bee014ab157b2",
-  "polysoccer/settle.py": "5e25e72bf47379703c1545ee78f1690a2459b1c39f30a6413883b4ccf001c7ca",
-  "polysoccer/store.py": "3a1270de23b3803c2c02f46779e244d53181e772fd5aff4bcbe97ad5ca7126ef",
-  "polysoccer/study.py": "8c2794b66fd0f8078e1aa07a81ca4654056e1a7d9e7d47d33148544d51aa44fd"
+  "polysoccer/report.py": "f0368c118315162dbf64ad58c973bcd267c7fc2062fe22a7186a05bdc5401507",
+  "polysoccer/rules.py": "5b07180f7280ddb59a2a9999bd6f042e61537a52eb84dcaf401aa75711018979",
+  "polysoccer/scan.py": "9421252954ef74d205f3f25ba505b116dc7a9ac06450df48abad873f705e89d7",
+  "polysoccer/settle.py": "77948f3f429ea5827dbd16e0097438824b8d46c0068ef5e9186b1f716eeb64f6",
+  "polysoccer/store.py": "34f67bee1c8a1b202b7ce2bc93c23e857730568078525eccea31c74e50aa36c7",
+  "polysoccer/study.py": "ec6a987b449565956c6fef50aab34fe71e4d5b21e8ce693e1671bcf0a1656105"
  }
 }

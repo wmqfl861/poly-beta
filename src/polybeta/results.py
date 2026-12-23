@@ -134,14 +134,17 @@ def _middle(row: Mapping | sqlite3.Row) -> float | None:
 
 # ------------------------------------------------------------- one reader per ledger
 def _soccer(path: Path) -> Iterator[Bet | View | None]:
-    """Its bets. How far prices came round is in its own report."""
+    """Its bets, offers taken and bids that were hit apart. How far prices came round is in
+    its own report."""
     for r in _rows(
         path,
         "SELECT b.*, c.close_at FROM bets b JOIN contracts c ON c.yes=b.yes WHERE b.state='settled'",
     ):
-        spent = r["filled"] * r["price"]
+        cost = r["price"] + r["fee"]
+        spent = r["filled"] * cost
         known = max(r["settled_at"] or "", r["close_at"] or "")
-        yield _bet(r["version"], r["match"], r["price"], spent, r["filled"] * r["paid"] - spent, r["close"], known)
+        rule = f"{r['version']} {'吃单' if r['style'] == 'take' else '挂单'}"
+        yield _bet(rule, r["match"], cost, spent, r["filled"] * r["paid"] - spent, r["close"], known)
 
 
 def _england(path: Path) -> Iterator[Bet | View | None]:
