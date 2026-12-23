@@ -113,7 +113,7 @@ ESPN 补了几场、哪些来源这次失败了、因 robots.txt 跳过了什么
 | `predict --days N [--no-adjust]` | 只预测（`--no-adjust` 只看基础模型）；`--hours N` 同上 |
 | `scan --days N [--paper] [--allow-stale-model]` | 预测 + Polymarket 比价；`--paper` 记录模拟单。模型超过 3 天没更新时 `--paper` 直接报错退出（先运行 `fit`），确实要用旧模型时加 `--allow-stale-model` |
 | `scan --live --confirm` | 实盘下单（需 `polymarket.live.enabled: true`） |
-| `settle` | 结算已完赛的注单：挂单按 Polymarket 成交记录判断成交了多少（见第 7 节末尾）；比赛改期时跟着 ESPN 的新开球时间走，原开球时间过去 72 小时仍没有赛果的记 `void`；结算后和 Polymarket 自己的结算价核对，不一致的标出来；顺带给旧单补算“按成交记录”的新口径、给盘口快照补收盘价 |
+| `settle` | 结算已完赛的注单：挂单按 Polymarket 成交记录判断成交了多少（见第 7 节末尾）；比赛改期时跟着 ESPN 的新开球时间走，原开球时间过去 72 小时仍没有赛果的，按 Polymarket 自己的结算算盈亏（取消的比赛每股 0.5），Polymarket 也没结算就继续等；结算后和 Polymarket 自己的结算价核对，不一致的标出来；顺带给旧单补算“按成交记录”的新口径、给盘口快照补收盘价 |
 | `perf [--strategy s1214] [--mode paper]` | 收益、命中率 vs 盈亏平衡命中率、CLV；按模型版本、盘口、“模型比 Pinnacle”的差距、是否在回测范围内、挂单位置、同场复核标记分组；“现在的记录 / 按成交记录 / 假设全部按挂单价成交”三种口径并排；决策时点 CLV；主指标的区间和所需样本量。`--strategy` 可逗号分隔多个版本 |
 | `cancel --strategy s1214 --not-started [--match "match_key"] --reason "…" [--yes]` | 作废还没开球的 open / pending 注单（先列清单，加 `--yes` 才执行）：`status='cancelled'`、`pnl=0`，备注原因和北京时间。`cancelled` 是正式状态，不结算、不计入任何统计 |
 | `shadow-eval [--strategy s1214] [--since …]` | 对照组记账（只记账、不下注）：A 不看模型、同价格区间的“第一个代币”全买；B 规则选中的单全部吃单；C 实际注单（按成交记录口径）。用来回答“模型挑单有没有用” |

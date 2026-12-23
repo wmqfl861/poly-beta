@@ -151,7 +151,7 @@ def test_clv_normal_and_three_measures(tmp_path):
     assert abs(t["clv_gross"] - (0.45 / 0.40 - 1)) < 1e-6
     assert abs(t["clv_mid"] - (0.45 - 0.395)) < 1e-6
     text = "\n".join(paper.summary_lines(path))
-    assert "有效收盘价 1 / 1 注" in text and "毛 CLV 平均 +12.5%（第一关看的口径" in text
+    assert "有效收盘价 1 / 1 注" in text and "毛 CLV 平均 +12.5%" in text and "第一关看的口径" in text
     assert f"净 CLV 平均 {0.45 / cost - 1:+.1%}" in text
 
 

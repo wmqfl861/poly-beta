@@ -1,7 +1,7 @@
 {
  "source": "bundesliga-polymarket_d1729f6.zip（提交 d1729f6，2026-12-21，RULESET 3）",
  "files": {
-  "blpoly/__init__.py": "ec6563bb7398a27a60af85ee3f56638f0d4ffb77772b21bffa5ef9eb3481a3ae",
+  "blpoly/__init__.py": "e83ffe5524724a10567fc3251a851b358035c0ed80c933e1b5d884c685cb25cc",
   "blpoly/backtest/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "blpoly/backtest/walkforward.py": "e5475f66f122910d12ad88ce077fef8eba4786923732ac40d833daa969b4711f",
   "blpoly/betting/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -39,10 +39,10 @@
   "blpoly/news/extractor.py": "dfc36cdca183752e3e20bd972e0a07f5c2ce18e8976167713c07728d0c6a41ce",
   "blpoly/news/llm_client.py": "29752240238842baf4f18ec6db711f7c08cb0906dc4fbc43f8094708f041757f",
   "blpoly/news/sources.py": "1d31b96c2bd9c5b408d055cf3deb461ea6aa48d1b8dec1a4f3f7864684b43524",
-  "blpoly/paper.py": "cfcce23c02a1dacb514fd3c026b28e9b17ff8ba1bcf387a8b34a4d99117cb5da",
+  "blpoly/paper.py": "51053318a0057c30872a31316033f0c31b6a29ed57db85e86b3cc28728082a23",
   "blpoly/pipeline.py": "53f8474830e360641c8c1451007522fc94938e8d4e216f3083eefa4af781defb",
   "blpoly/polymarket/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  "blpoly/polymarket/clob.py": "fb873447859336021f14910409e67a8195384c8b5fa02cb6bd74269ebe40233e",
+  "blpoly/polymarket/clob.py": "2c905d6f15688f998184057ba6d4c1e8997266c902475fabcd21fc8702f28476",
   "blpoly/polymarket/gamma.py": "a70b2425c215d06dfd9db579a2173cbf8448f135771ebb1fb1b03c8d94afe4ff",
   "blpoly/polymarket/trader.py": "f0e786e61220df0882d35319769e07b52eb23aeca6916555342e3531e091733a",
   "blpoly/runstatus.py": "725a3b3a854a072f3a9ffbc26a8fd06827edbd28d6c97f4b88d23092fb6b8a81",
@@ -67,7 +67,7 @@
   "scripts/paper_settle.py": "0d394d1c96b9037bd5bebd252a49f8c6337bba11231828863ae1f28fbd9698f1",
   "scripts/place_orders.py": "ae81a8cab6a89ceb6e6e70629e67bd0ea81dc90b85c69ca06eb69cb74455bc80",
   "scripts/pm_eval.py": "92a70bf33b15fae070aac4b6f11a1fee1645df5aa5d4e280120c6dd12a5d5b45",
-  "scripts/pm_history.py": "e7aef172c2deccf2c8bef65d91de1c712221a0bdfb74006e659bcae15c1d876a",
+  "scripts/pm_history.py": "e0bd71f6e487005c1f2104650565240f0bafa355dc2a99773e90d084ac87021e",
   "scripts/run_matchday.py": "fc5112e1c6f5070daa66606eeb84b44cf88a4300b84d366e1319e38d7ffc98e0",
   "scripts/tune.py": "d2dccca0116a26489a1aed43ba14bd92f9534d0d0cd0191a93f7ad6c4fe2e4a4"
  }

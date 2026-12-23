@@ -99,6 +99,19 @@ def test_nested_team_names(home, away, hraw, araw, title, side):
     assert why3 is None and outs3[0].outcome.team == side
 
 
+@pytest.mark.parametrize("line", [1.0, 2.0, 1.25, 0.75])
+def test_team_totals_on_whole_and_quarter_lines_are_skipped(line):
+    """整数线会退款、四分之一线会退一半，这里只会按赢 / 输结算，所以不碰。"""
+    m = {"id": "x1", "question": f"FC Barcelona O/U {line}", "groupItemTitle": f"FC Barcelona O/U {line}",
+         "sportsMarketType": "soccer_team_totals", "line": line, "outcomes": '["Over", "Under"]',
+         "clobTokenIds": '["t1", "t2"]', "active": True}
+    names = ("RCD Espanyol de Barcelona", "FC Barcelona")
+    outs, why = map_market(m, "Espanyol", "Barcelona", REG, 0.05, *names)
+    assert outs == [] and "half line" in why
+    m = {**m, "question": "FC Barcelona O/U 1.5", "groupItemTitle": "FC Barcelona O/U 1.5", "line": 1.5}
+    assert map_market(m, "Espanyol", "Barcelona", REG, 0.05, *names)[1] is None
+
+
 def test_duplicate_payoff_markets_are_dropped():
     """以前的错映射：同一场两个盘口都映射成“奥维耶多进球大 1.5” → 两个盘口的代币都拿掉。"""
     _, ms = _ovi_rso()

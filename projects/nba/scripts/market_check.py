@@ -42,7 +42,7 @@ import sys
 import time
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from statistics import NormalDist, median
 from typing import Any, Callable, Iterable, Mapping, Sequence
@@ -51,7 +51,7 @@ from zoneinfo import ZoneInfo
 from nbapoly.espn import EspnGame
 from nbapoly.http import HttpError, JsonClient
 from nbapoly.polymarket import Market, UnsupportedMarket, came_true, parse_market
-from nbapoly.polymarket_client import CLOB_URL, GAMMA_URL, NBA_TAG_ID
+from nbapoly.polymarket_client import GAMMA_URL, NBA_TAG_ID, token_prices
 from nbapoly.pricing import outcome_probability
 from nbapoly.scan import MAX_START_GAP
 from nbapoly.scoredist import implied_by_lines, simulate
@@ -129,15 +129,19 @@ def fetch(
     _write(cache / "markets.json", markets)
 
     history = _read(cache / "history.json", {})
-    wanted = [parse_market(raw).outcomes[0].token_id for raw in markets.values()]
+    wanted: dict[str, datetime] = {}
+    for raw in markets.values():
+        market = parse_market(raw)
+        # Two days on from the game's date is past tip-off anywhere in the country.
+        day = datetime.fromisoformat(market.game.date).replace(tzinfo=timezone.utc)
+        wanted[market.outcomes[0].token_id] = day + timedelta(days=2)
     missing = [token for token in wanted if token not in history]
     print(f"price history: {len(wanted) - len(missing)} on hand, {len(missing)} to fetch")
     failed = 0
     for done, token in enumerate(missing, start=1):
         try:
-            answer = http.get(
-                f"{CLOB_URL}/prices-history",
-                {"market": token, "interval": "max", "fidelity": 10},
+            points = token_prices(
+                http, token, wanted[token] - timedelta(days=14), wanted[token], bucket_seconds=600
             )
         except HttpError as exc:
             failed += 1
@@ -148,8 +152,7 @@ def fetch(
                     "too many failures, stopping; run again to pick up from here"
                 ) from exc
             continue
-        points = answer.get("history", []) if isinstance(answer, dict) else []
-        history[token] = [[point["t"], point["p"]] for point in points]
+        history[token] = [[int(moment.timestamp()), price] for moment, price in points]
         if done % 200 == 0:
             _write(cache / "history.json", history)
             print(f"  {done} of {len(missing)}", flush=True)

@@ -11,6 +11,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from polybeta.core import market_payouts
+
 from .betting import review as rv
 from .betting.decide import Candidate, apply_day_cap, evaluate, fee_per_share, size_match
 from .config import resolve_seasons, secret
@@ -1773,7 +1775,7 @@ class Pipeline:
         self._settle_msgs: list[str] = []
         rows = self.store.query("SELECT * FROM bets WHERE status IN ('open','pending')")
         now = datetime.now(UTC)
-        done, voided = 0, []
+        done = 0
         for b in rows:
             try:
                 r = self._settle_bet(b, now)
@@ -1781,9 +1783,7 @@ class Pipeline:
                 log.warning("注单 #%s 结算出错（下次再试）：%s", b["id"], e)
                 self._settle_msgs.append(f"bets #{b['id']} 结算出错（下次再试）：{e}")
                 continue
-            if r == "void":
-                voided.append(b["id"])
-            elif r == "done":
+            if r == "done":
                 done += 1
         # 大分歧记录：同时算“按模型下注”和“反着下注”的单位收益，以及相对首次发现时中间价的 CLV
         d_done = 0
@@ -1803,8 +1803,6 @@ class Pipeline:
                 self._settle_msgs.append(f"{name} 出错：{e}")
         out = {"settled": done, "disagreements_settled": d_done, **self.performance(),
                "disagree_bets": self.performance(tag="disagree")}
-        if voided:
-            out["voided"] = voided
         for k, v in extra.items():
             if v:
                 out[k] = v
@@ -1813,7 +1811,7 @@ class Pipeline:
         return out
 
     def _settle_bet(self, b: dict, now: datetime) -> str | None:
-        """结算一笔 open / pending 注单。返回 "done" / "void" / None（这次不处理）。"""
+        """结算一笔 open / pending 注单。返回 "done" / None（这次不处理）。"""
         ko = self._iso_dt(b.get("kickoff_actual") or b["kickoff"])
         info = self._event_now(b["div"], b.get("event_id"))
         ko = self._follow_reschedule("bets", b, ko, info)
@@ -1829,13 +1827,15 @@ class Pipeline:
             espn_ok = self.espn.last_error is None       # ESPN 接口本身失败时不能当成“没有赛果”去作废
             if espn_ok and now > max(ko, orig) + timedelta(hours=72) and \
                     not (info and info.get("state") == "pre" and info["kickoff"] is not None and info["kickoff"] > now):
-                note = "开球时间过去 72 小时仍没有赛果，ESPN 上也查不到新的开球时间：作废（void）"
-                self.store.execute("UPDATE bets SET status='void', settled_at=?, pnl=0, settle_note=? WHERE id=?",
-                                   (now.isoformat(), note, b["id"]))
-                self._settle_msgs.append(f"bets #{b['id']} {note}")
-                return "void"
-            return None
-        hg, ag = score
+                # 没踢成的比赛按 Polymarket 自己的结算：取消是 50-50（每股 0.5），改期就一直开着，等踢完。
+                # 以前在这里记作废、盈亏 0，既不是 Polymarket 付的钱，改期重赛的也再不会结算
+                pays = self._pm_payout(b["token_id"])
+                if pays is None:
+                    self._settle_msgs.append(f"bets #{b['id']} 开球时间过去 72 小时没有赛果，Polymarket 也还没结算：继续等")
+                    return None
+            else:
+                return None
+        hg, ag = score if score is not None else (None, None)
         created = int(datetime.fromisoformat(b["created"]).timestamp())
         ko_ts = int(ko.timestamp())
         hist = self.clob.price_history(b["token_id"], created, ko_ts)
@@ -1860,16 +1860,32 @@ class Pipeline:
                 stake = round(filled * float(b["price"]), 2)
                 shares = round(filled, 2)
             status = "open"
-        won = self._won(b["outcome"], hg, ag)
-        pnl = (shares - stake) if won else -stake
+        if score is not None:
+            pays = float(self._won(b["outcome"], hg, ag))
+        else:
+            note = f"没有赛果，按 Polymarket 的结算每股 {pays:g}"
+            self.store.execute("UPDATE bets SET settle_note=?, settle_mismatch=0 WHERE id=?", (note, b["id"]))
+            self._settle_msgs.append(f"bets #{b['id']} {note}")
+        pnl = shares * pays - stake
+        won = pnl > 0
         clv = (close - b["price"]) if close is not None else None
         if notes == (b.get("notes") or ""):
             notes = b.get("notes")                         # 没变就原样写回（不把 '' 改成 NULL）
         self.store.execute("UPDATE bets SET status=?, settled_at=?, hg=?, ag=?, pnl=?, close_price=?, clv=?, "
-                           "shares=?, stake=?, notes=?, fill_rule=? WHERE id=?",
+                           "shares=?, stake=?, notes=?, fill_rule=?, pays=? WHERE id=?",
                            ("won" if won else "lost", now.isoformat(), hg, ag, pnl, close, clv, shares, stake,
-                            notes, rule, b["id"]))
+                            notes, rule, pays, b["id"]))
         return "done"
+
+    def _pm_payout(self, token_id: str) -> float | None:
+        """Polymarket 自己的结算：这个代币每股付多少（1 / 0，取消的比赛 0.5）；还没结算返回 None。
+        查不到就抛错：settle 会写明“结算出错（下次再试）”，不说成“还没结算”。"""
+        for m in self.http.get_json(f"{self.gamma.base}/markets",
+                                    params={"clob_token_ids": token_id, "closed": "true"}, ttl=600) or []:
+            paid = market_payouts(m).get(str(token_id))
+            if paid is not None:
+                return paid
+        return None
 
     def _settle_disagreement(self, d: dict, now: datetime) -> bool:
         """结算一条大分歧记录（按模型下注和反着下注的单位收益、CLV）。"""
@@ -2167,14 +2183,14 @@ class Pipeline:
                          "收益率": f"{pl / st:+.1%}" if st else "—",
                          "命中率": f"{won[filled].mean():.0%}" if n else "—", "说明": note})
         cur_f = df["status"].isin(["won", "lost"])
-        row("现在的记录", cur_f, df["stake"], df["pnl"].fillna(0), df["status"] == "won",
+        row("现在的记录", cur_f, df["stake"], df["pnl"].fillna(0), rv.paid_share(df),
             "挂单：中间价曾触及挂单价算全部成交（旧规则）；s1214 起有成交记录时按成交记录")
         if "status_v2" in df and df["status_v2"].notna().any():
             v2 = df[df["status_v2"].notna()]
             f2 = v2["status_v2"].isin(["won", "lost"])
             st2 = v2["fill_shares_v2"].fillna(0) * v2["price"]
             st2 = st2.where(v2["maker"] == 1, v2["stake"])
-            row("按成交记录", f2, st2, v2["pnl_v2"].fillna(0), v2["status_v2"] == "won",
+            row("按成交记录", f2, st2, v2["pnl_v2"].fillna(0), rv.paid_share(v2, "status_v2"),
                 f"开球前有人以不高于挂单价卖出才算成交，允许部分成交；旧挂单按排在队首算（偏乐观）。已补算 {len(v2)}/{len(df)} 笔")
         ok = df["hg"].notna() & df["ag"].notna()
         d3 = df[ok].copy()
@@ -2240,7 +2256,7 @@ class Pipeline:
                 rows.append({"组": name, "笔数": 0, "说明": note})
                 return
             price, y = np.asarray(price, float), np.asarray(y, float)
-            pnl = np.where(y == 1, 1 / price - 1, -1.0)
+            pnl = y / price - 1.0                   # y = 每股付多少（1 / 0，取消的比赛 0.5）
             se = np.sqrt(max((price * (1 - price)).mean(), 1e-9) / n)
             rows.append({"组": name, "笔数": n, "含费买入价": f"{price.mean():.3f}", "命中率": f"{y.mean():.1%}",
                          "命中-价格": f"{(y - price).mean() * 100:+.1f}±{196 * se:.1f}点",
@@ -2263,7 +2279,7 @@ class Pipeline:
         Bt = pd.DataFrame(self.store.query(bq, sp + ((since,) if since else ())))
         if not Bt.empty:
             price = Bt["eff_price"].astype(float)
-            summarize("C. 实际记录的注单（按成交记录口径）", price, (Bt["status_v2"] == "won").astype(int),
+            summarize("C. 实际记录的注单（按成交记录口径）", price, rv.paid_share(Bt, "status_v2"),
                       "每笔按 1 单位算，和资金无关")
         else:
             rows.append({"组": "C. 实际记录的注单", "笔数": 0})
@@ -2277,11 +2293,11 @@ class Pipeline:
         df = pd.DataFrame(self.store.query(q + sq, ((mode,) if mode else ()) + sp))
         if df.empty:
             return []
-        st = df["status_v2"].fillna(df["status"])
-        d = df[st.isin(["won", "lost"])]
+        df = df.assign(_st=df["status_v2"].fillna(df["status"]))
+        d = df[df["_st"].isin(["won", "lost"])]
         if d.empty:
             return []
-        y = (st[d.index] == "won").astype(float)
+        y = rv.paid_share(d, "_st")
         p = d["eff_price"].astype(float)
         n = len(d)
         diff = float((y - p).mean())

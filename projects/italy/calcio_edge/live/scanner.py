@@ -226,7 +226,7 @@ def scan(
             for pm in grp["markets"]:
                 fy = fair_value(P, pm["market"])
                 tick = pm.get("tick", cfg.tick)
-                fee_rate = pm.get("fee_rate") or cfg.fee_rate
+                fee_rate = cfg.fee_rate if pm.get("fee_rate") is None else pm["fee_rate"]
                 fee_exp = pm.get("fee_exponent")
                 books, srcs = {}, {}
                 for side, token in (("YES", pm["yes_token"]), ("NO", pm["no_token"])):

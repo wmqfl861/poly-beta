@@ -137,6 +137,37 @@ def test_ledger_close_price_fallback(tmp_path):
     assert pts == 4
 
 
+def test_ledger_settles_a_match_played_a_day_late(tmp_path):
+    """开球当天没踢成、第二天补踢：以前按日期对不上，永远不结算。"""
+    st = Store(tmp_path / "db.sqlite")
+    _scans(st)
+    late = _hist().assign(date=[pd.Timestamp("2026-12-13")])
+    ledger.update(st.conn, _cfg(tmp_path), late, offline=True, now=NOW)
+    r = pd.read_sql("SELECT * FROM ledger WHERE policy='last' AND token_id='A'", st.conn).iloc[0]
+    assert r.won == 1 and (r.hg, r.ag) == (2, 1)
+
+
+def test_ledger_without_result_pays_what_polymarket_paid(tmp_path):
+    """比赛取消：Polymarket 按 50-50 结算，每份 0.5。没结算就继续等，太早也不去问。"""
+    st = Store(tmp_path / "db.sqlite")
+    _scans(st)
+    cfg, asked = _cfg(tmp_path), []
+
+    def payouts(tokens):
+        asked.append(sorted(set(tokens)))
+        return {"A": 0.5}
+
+    fake = FakeHistory({})
+    ledger.update(st.conn, cfg, pd.DataFrame(), client=fake, now=KICK + timedelta(hours=5), payouts=payouts)
+    assert asked == []
+    out = ledger.update(st.conn, cfg, pd.DataFrame(), client=fake, now=KICK + timedelta(hours=60), payouts=payouts)
+    assert asked == [["A", "B", "C"]] and out["settle"]["by_polymarket"] == 3      # A 在三种口径里各一行
+    led = pd.read_sql("SELECT * FROM ledger", st.conn).set_index(["policy", "token_id"])
+    a = led.loc[("last", "A")]
+    assert a.pnl_flat == pytest.approx(0.5 / a.eff_price - 1) and a.settled_at and pd.isna(a.hg)
+    assert pd.isna(led.loc[("last", "C")].settled_at)
+
+
 def test_flag_policy_overlay_views(tmp_path):
     st = Store(tmp_path / "db.sqlite")
     rows = [("F1:2026-12-12:Lyon-Nice", "F1", "Lyon", "Nice", True), ("F2:2026-12-12:Metz-Reims", "F2", "Metz", "Reims", True),
@@ -232,3 +263,64 @@ def test_calibrate_includes_ledger_summary(tmp_path, monkeypatch):
     assert {"variants", "signals", "notes", "ledger"} <= set(res)  # 原有键都在，新增 ledger
     assert res["signals"]["settled"] == 2 and res["ledger"]["last"]["raw"]["bets"] == 2
     assert res["ledger"]["update"]["archive"]["skipped"].startswith("offline")
+
+
+def _no_result(tmp_path, *, one_settled):
+    """七行都没有赛果的账本；one_settled 时另有一行以前已经结算过（只有扫描收盘价，所以每次都会重读）。"""
+    st = Store(tmp_path / "db.sqlite")
+    _scans(st)
+    cfg = _cfg(tmp_path)
+    ledger.record(st.conn, cfg, NOW)
+    if one_settled:
+        st.conn.execute("UPDATE ledger SET settled_at=?, won=1, hg=2, ag=1, pnl=1, pnl_flat=1, close_src='last_scan' "
+                        "WHERE policy='first' AND token_id='B'", (NOW.isoformat(),))
+        st.conn.commit()
+    return st, cfg
+
+
+@pytest.mark.parametrize("one_settled", [False, True])
+def test_polymarket_payout_next_to_rows_already_settled(tmp_path, one_settled):
+    """settled_at 一列里日期和空值混在一起时，pandas 3 把空值读成 NaN；以前就再也不按 Polymarket 结算了。"""
+    st, cfg = _no_result(tmp_path, one_settled=one_settled)
+    late = KICK + timedelta(hours=60)
+    out = ledger.settle(st.conn, cfg, pd.DataFrame(), late, lambda tokens: {t: 0.5 for t in tokens})
+    assert out["by_polymarket"] == 7 - one_settled
+    led = pd.read_sql("SELECT * FROM ledger", st.conn)
+    assert led["settled_at"].notna().all()
+    paid = led[led["hg"].isna()]
+    assert set(paid["won"]) == {0.5} and np.allclose(paid["pnl_flat"], 0.5 / paid["eff_price"] - 1)
+
+
+def test_scores_settle_and_are_dated_next_to_rows_already_settled(tmp_path):
+    st, cfg = _no_result(tmp_path, one_settled=True)
+    ledger.settle(st.conn, cfg, _hist(), NOW)
+    assert pd.read_sql("SELECT settled_at FROM ledger", st.conn)["settled_at"].notna().all()
+
+
+def test_a_score_that_turns_up_later_leaves_what_polymarket_paid(tmp_path):
+    st, cfg = _no_result(tmp_path, one_settled=False)
+    ledger.settle(st.conn, cfg, pd.DataFrame(), KICK + timedelta(hours=60), lambda tokens: {t: 0.5 for t in tokens})
+    cols = "policy, token_id, won, pnl, pnl_flat, settled_at, hg"
+    before = pd.read_sql(f"SELECT {cols} FROM ledger", st.conn)
+    ledger.settle(st.conn, cfg, _hist(3, 0), KICK + timedelta(hours=70))
+    pd.testing.assert_frame_equal(pd.read_sql(f"SELECT {cols} FROM ledger", st.conn), before)
+
+
+def test_reports_count_a_cancelled_match_as_half(tmp_path):
+    st, cfg = _no_result(tmp_path, one_settled=False)
+    ledger.settle(st.conn, cfg, pd.DataFrame(), KICK + timedelta(hours=60), lambda tokens: {t: 0.5 for t in tokens})
+    d = ledger.load(st.conn, policy="last")
+    d["maker_filled"], d["maker_price"] = 1, 0.40
+    ones = np.ones(len(d))
+    assert ledger.maker_stats(d, ones, 50)["filled_roi_flat"] == pytest.approx(0.25)       # 0.5 / 0.4 − 1
+    g = ledger.group_stats(d, ones, 50)
+    assert g["hit_rate"] == 0.5 and g["wins"] == 0
+
+
+def test_report_reads_rows_with_and_without_a_lineup_status(tmp_path):
+    st, cfg = _no_result(tmp_path, one_settled=False)
+    st.conn.execute("UPDATE ledger SET lineup_status=NULL")
+    st.conn.execute("UPDATE ledger SET lineup_status='official/official' WHERE token_id='A'")
+    st.conn.commit()
+    d = ledger.load(st.conn)
+    assert dict(zip(d["token_id"], d["lineup"])) == {"A": "both_official", "B": "unknown", "C": "unknown"}

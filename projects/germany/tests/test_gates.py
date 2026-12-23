@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from blpoly import paper
+from blpoly import RULESET, paper
 
 
 def _rows(n_matches, per_match, pnl_fn, clv_close=(0.44, 0.46), ask=0.40, in_band=True, model_kind="glm", start=0,
@@ -13,7 +13,7 @@ def _rows(n_matches, per_match, pnl_fn, clv_close=(0.44, 0.46), ask=0.40, in_ban
             r = {c: np.nan for c in paper.COLS}
             r.update({"league": "BL1", "home": f"H{m}", "away": f"A{m}", "home_label": f"H{m}", "away_label": f"A{m}",
                       "kickoff_utc": str(pd.Timestamp("2026-12-01", tz="UTC") + pd.Timedelta(days=m)), "market": f"m{k}",
-                      "token_id": f"t{m}_{k}", "in_band": in_band, "model_kind": model_kind, "status": "settled",
+                      "token_id": f"t{m}_{k}", "in_band": in_band, "model_kind": model_kind, "status": "settled", "ruleset": RULESET,
                       "best_ask": ask, "cost": ask * 1.03, "entry_bid": ask - 0.01, "q_ref": q_ref, "gap_big": gap_big,
                       "close_bid": clv_close[0], "close_ask": clv_close[1], "close_hrs": 1.0, "pnl": pnl_fn(m, k), "win": 1.0})
             rows.append(r)
@@ -41,15 +41,38 @@ def test_no_settled_bets():
     assert "还没有已结算的区间内注" in "\n".join(lines)
 
 
-def test_gate1_passes_with_positive_gross_clv():
-    """50 注、收盘中间价 0.45 > 入场卖一 0.40：毛 CLV +12.5% ≥ 0 → 第一关按现口径通过（净 CLV 只作对照）。"""
+def test_gate1_passes_with_positive_net_clv():
+    """50 注、收盘中间价 0.45 > 含费成本 0.412：净 CLV 为正 → 第一关通过（毛 CLV 只作对照）。"""
     d = _rows(25, 2, lambda m, k: 0.3 if m % 2 else -0.2)
     g = paper.gate_status(d, n_boot=1000)
-    assert g["gate1"] == {"need": 0, "pass": True} and abs(g["clv_gross"] - 0.125) < 1e-9 and g["clv_net"] > 0
+    assert g["gate1"] == {"need": 0, "covered": True, "pass": True} and abs(g["clv_gross"] - 0.125) < 1e-9 and g["clv_net"] > 0
     text = "\n".join(paper.gate_lines_from(d, n_boot=1000))
-    assert "第一关" in text and "按现口径通过" in text and "第二关" in text and "还差 150 注" in text and "仅在 200 / 300 / 400 / 600" in text
-    bad = _rows(25, 2, lambda m, k: 0.1, clv_close=(0.36, 0.38))          # 收盘往下走：毛 CLV 为负
+    assert "第一关" in text and "通过（平均净 CLV" in text and "第二关" in text and "还差 150 注" in text and "仅在 200 / 300 / 400 / 600" in text
+    bad = _rows(25, 2, lambda m, k: 0.1, clv_close=(0.36, 0.38))          # 收盘往下走：CLV 为负
     assert paper.gate_status(bad, n_boot=500)["gate1"]["pass"] is False
+
+
+def test_gate1_needs_the_close_to_beat_the_fee():
+    """收盘中间价 0.405：高过入场卖一 0.40，低过含费成本 0.412。毛 CLV 为正也不算通过。"""
+    g = paper.gate_status(_rows(25, 2, lambda m, k: 0.1, clv_close=(0.40, 0.41)), n_boot=500)
+    assert g["clv_gross"] > 0 > g["clv_net"] and g["gate1"]["pass"] is False
+
+
+def test_gate1_needs_closing_prices_for_most_bets():
+    d = _rows(25, 2, lambda m, k: 0.1)
+    d.loc[d.index[:15], ["close_bid", "close_ask", "last_bid", "last_ask"]] = np.nan          # 50 注里 15 注没有收盘价
+    g = paper.gate_status(d, n_boot=500)
+    assert g["n_clv"] == 35 and g["clv_net"] > 0 and g["gate1"]["pass"] is False
+    assert "只有 35 / 50 注有收盘价" in "\n".join(paper.gate_lines_from(d, n_boot=500))
+
+
+def test_bets_under_older_rules_do_not_count():
+    old, new = _rows(25, 2, lambda m, k: 1.0), _rows(5, 1, lambda m, k: -1.0, start=100)
+    old["ruleset"] = RULESET - 1
+    unlabelled = _rows(5, 1, lambda m, k: 1.0, start=200)
+    unlabelled["ruleset"] = np.nan
+    g = paper.gate_status(pd.concat([old, new, unlabelled], ignore_index=True), n_boot=500)
+    assert g["n"] == 5 and g["roi"] == -1.0
 
 
 def test_gate2_checkpoint_note_and_three_groups_without_verdict():

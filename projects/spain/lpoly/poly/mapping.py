@@ -240,8 +240,8 @@ def map_market(m: dict, home: str, away: str, reg: TeamRegistry, default_fee: fl
         L = line if line is not None else _parse_ou(text)
         if side is None:
             return [], f"team total: {why}"
-        if L is None:
-            return [], "team total: team or line unknown"
+        if L is None or abs(L * 2) % 2 != 1:
+            return [], "team total: line unknown or not a half line"
         if over_under:
             specs = [Outcome("team_over", team=side, line=L), Outcome("team_under", team=side, line=L)]
         elif yes_no:

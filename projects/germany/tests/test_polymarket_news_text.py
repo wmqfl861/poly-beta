@@ -402,3 +402,43 @@ def test_parse_market_line_cross_check():
                            "teams": [{"name": H, "ordering": "home"}, {"name": A, "ordering": "away"}],
                            "markets": [mk("6", f"{H} vs. {A}: O/U 2.5", "totals", ["Over", "Under"], 3.5)]}, [])
     assert g.tokens == [] and len(g.problems) == 1
+
+
+# ---------------- 历史价：CLOB 的 /prices-history 停用以后改读 data-api ----------------
+class _PriceSession:
+    def __init__(self, rows):
+        self.rows, self.asked = rows, []
+
+    def get(self, url, params=None, timeout=None, **k):
+        self.asked.append((url, dict(params)))
+        return _BookResp(200, {"data": self.rows})
+
+
+def _price_row(t, p, seconds=60):
+    return {"timestamp": t, "price": p, "resolution_seconds": seconds}
+
+
+def test_price_history_reads_the_new_service_and_not_the_result():
+    """接口在末尾附带的“现在价”（比赛结束后是 0 或 1）不是开球前的价格。"""
+    s = _PriceSession([_price_row(1200, 0.44), _price_row(1000, 0.40), _price_row(1500, 1.0, 0)])
+    h = ClobPublic(session=s).price_history("tok", 900, 1500)
+    assert list(h["price"]) == [0.40, 0.44] and h["time"].iloc[0] == pd.Timestamp(1000, unit="s", tz="UTC")
+    url, sent = s.asked[0]
+    assert "data-api.polymarket.com" in url and sent["token_id"] == "tok" and sent["start"] == 900
+
+
+def test_pm_history_script_reads_the_new_service(tmp_path, monkeypatch):
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "scripts" / "pm_history.py"
+    spec = importlib.util.spec_from_file_location("pm_history", path)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    monkeypatch.setattr(script, "CACHE", tmp_path)
+    ko = 1_800_000_000
+    s = _PriceSession([_price_row(ko - 7200, 0.40, 3600), _price_row(ko - 3600, 0.42, 3600), _price_row(ko + 300, 1.0, 0)])
+    want = [{"t": ko - 7200, "p": 0.40}, {"t": ko - 3600, "p": 0.42}]
+    assert script.history("tok", s, ko) == want
+    assert s.asked[0][1]["bucket_seconds"] == 3600
+    assert script.history("tok", None, ko) == want                 # 第二次读缓存，不再联网

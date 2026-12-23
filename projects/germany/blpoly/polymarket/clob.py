@@ -1,10 +1,13 @@
 """Polymarket CLOB 公共行情：订单簿、批量订单簿、历史价格（无需认证）。"""
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 
 import pandas as pd
 import requests
+
+from polybeta.core import Client
 
 CLOB_BASE = "https://clob.polymarket.com"
 
@@ -121,21 +124,10 @@ class ClobPublic:
                 out.failed_chunks += 1
         return out
 
-    def price_history(self, token_id: str, start_ts: int | None = None, end_ts: int | None = None,
-                      interval: str | None = None, fidelity: int = 60) -> pd.DataFrame:
-        """历史成交价时间序列（用于回放 Polymarket 收盘价、计算 CLV）。"""
-        params: dict = {"market": token_id, "fidelity": fidelity}
-        if start_ts:
-            params["startTs"] = start_ts
-        if end_ts:
-            params["endTs"] = end_ts
-        if interval:
-            params["interval"] = interval
-        r = self.s.get(f"{self.base}/prices-history", params=params, timeout=self.timeout)
-        r.raise_for_status()
-        hist = r.json().get("history", [])
-        df = pd.DataFrame(hist)
-        if not df.empty:
-            df["time"] = pd.to_datetime(df["t"], unit="s", utc=True)
-            df = df.rename(columns={"p": "price"})[["time", "price"]]
-        return df
+    def price_history(self, token_id: str, start_ts: int | None = None, end_ts: int | None = None) -> pd.DataFrame:
+        """历史价格时间序列（用于回放 Polymarket 收盘价、计算 CLV）。CLOB 的 /prices-history 2026-12 停用（返回 410），
+        改读 data-api；start_ts、end_ts 不填时取最近 7 天。"""
+        end = int(end_ts or time.time())
+        hist = Client(self.s, timeout=self.timeout).prices(token_id, int(start_ts or end - 7 * 86400), end)
+        return pd.DataFrame({"time": pd.to_datetime([t for t, _ in hist], unit="s", utc=True),
+                             "price": [p for _, p in hist]})

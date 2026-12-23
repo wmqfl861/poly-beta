@@ -17,9 +17,9 @@ import pandas as pd  # noqa: E402
 import requests  # noqa: E402
 
 from blpoly.polymarket.gamma import parse_market, teams_of_event  # noqa: E402
+from polybeta.core import Client  # noqa: E402
 
 GAMMA = "https://gamma-api.polymarket.com"
-CLOB = "https://clob.polymarket.com"
 TAGS = {"BL1": "1494", "BL2": "102864"}
 SKIP = ("exact score", "player props", "halftime", "half time", "corners", "cards", "first goal", "winner", "top scorer", "relegat", "promot")
 KEEP_TYPES = {"moneyline", "totals", "spreads", "both_teams_to_score", "soccer_team_totals"}
@@ -56,21 +56,13 @@ def keep_main_line(spec) -> bool:
 
 
 def history(token: str, s: requests.Session, ko_ts: int) -> list[dict]:
-    """开球前 3 天到开球的每小时价格。interval=max 只覆盖最近约一个月，所以显式给时间窗。"""
+    """开球前 3 天到开球的每小时价格。CLOB 的 /prices-history 2026-12 停用（返回 410），改读 data-api。"""
     f = CACHE / f"{token}.json"
     if f.exists():
         return json.loads(f.read_text())
-    for attempt in range(5):
-        r = s.get(f"{CLOB}/prices-history", params={"market": token, "startTs": ko_ts - 3 * 86400, "endTs": ko_ts + 300,
-                                                     "fidelity": 60}, timeout=30)
-        if r.status_code == 429:
-            time.sleep(2 * (attempt + 1))
-            continue
-        r.raise_for_status()
-        h = r.json().get("history", [])
-        f.write_text(json.dumps(h))
-        return h
-    return []
+    h = [{"t": t, "p": p} for t, p in Client(s).prices(token, ko_ts - 3 * 86400, ko_ts + 300, bucket=3600)]
+    f.write_text(json.dumps(h))
+    return h
 
 
 def price_at(h: list[dict], ts: float) -> float | None:
