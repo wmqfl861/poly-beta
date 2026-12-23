@@ -11,6 +11,7 @@ where it stopped.
 from __future__ import annotations
 
 import json
+import math
 from collections import Counter
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
@@ -33,6 +34,8 @@ LATER = 3.0
 """Hours after such a moment at which the thin price is read again (see ``evidence.movement``)."""
 STALE = 6.0
 """Hours: a price older than this at such a moment is no price."""
+LOOK = 3.0
+"""Hours between two looks of the program when the rules are replayed."""
 SKIPPED = ("score", "other_score")
 """Three dozen exact scores a match cost more requests than they tell."""
 PAUSE = 0.055
@@ -227,6 +230,14 @@ class _Match:
                 )
         return out
 
+    def _last_look(self, item: Listing, hours: float) -> dict:
+        """What the program had seen by then, when it looks every ``LOOK`` hours."""
+        look = self.kickoff - min(math.ceil(hours / LOOK) * LOOK, rules.HOURS[1]) * 3600
+        middle, fair = at(self.past.prices[item.yes], look, STALE * 3600), self.fairs(look).get(item.yes)
+        if fair is None or not history.borne_out(middle, fair[0]):
+            return {"seen_mid": None, "seen_fair": None}
+        return {"seen_mid": middle, "seen_fair": fair[0]}
+
     def trades(self, left_out: Counter) -> list[dict]:
         """Each trade as a bid that was hit: a purchase at p is, for the other side, a bid of
         1 - p on the other token."""
@@ -248,9 +259,10 @@ class _Match:
             if fair is None or not history.borne_out(middle, fair[0]):
                 left_out["成交时价格不全或只有一边挂单（笔）"] += 1
                 continue
-            row = self._common(item) | {"mid": middle, "fair": fair[0]}
+            row = self._common(item) | {"mid": middle, "fair": fair[0]} | self._last_look(item, hours)
             if held == "no":
-                row |= {k: None if row[k] is None else 1 - row[k] for k in ("mid", "fair", "close", "paid")}
+                turned = ("mid", "fair", "close", "paid", "seen_mid", "seen_fair")
+                row |= {k: None if row[k] is None else 1 - row[k] for k in turned}
             row |= {"side": held, "hours": hours, "bid": bid, "size": trade["size"], "fee": item.fee.per_share(bid)}
             out.append(row)
         return out

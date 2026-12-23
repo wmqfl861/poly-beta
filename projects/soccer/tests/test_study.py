@@ -188,3 +188,41 @@ def test_how_far_to_trust_the_fitted_price():
     assert spread.value == pytest.approx(0.7, abs=3 * spread.error) and spread.error < 0.03
     assert gap.value == pytest.approx(0.3, abs=3 * gap.error) and gap.error < 0.03
     assert trust([])[0].n == 0
+
+
+def deal(hours: float, bid: float, **changes) -> dict:
+    """A hit bid in a book three cents to either side of 0.50, worth 0.52 by the fit."""
+    row = {"match": "a", "yes": "1", "side": "yes", "hours": hours, "bid": bid, "size": 10.0, "mid": 0.50}
+    return row | {"seen_mid": 0.50, "seen_fair": 0.52, "close": 0.51, "paid": 1.0} | changes
+
+
+def test_replays_what_the_rules_would_have_bid():
+    from polysoccer.report import replay, replay_text
+    from polysoccer.rules import MAKE_EDGE, STAKE, TRUST
+
+    top = int((0.50 + TRUST * 0.02 - MAKE_EDGE) * 100 + 1e-9) / 100
+    (low,) = replay([deal(20, 0.45)])
+    assert low["price"] == pytest.approx(0.46)  # a step above the bid that was there
+    (joined,) = replay([deal(20, top)])
+    assert joined["price"] == top
+    (tight,) = replay([deal(20, 0.47, mid=0.475)])
+    assert tight["price"] == 0.47  # no room between bid and offer
+    assert not replay([deal(20, top + 0.01)])  # more than a share is worth to it
+    assert not replay([deal(20, 0.45, seen_fair=0.49)])  # it would have bid for the other side
+    assert not replay([deal(20, 0.45, seen_mid=None, seen_fair=None)])
+    # One stake in all, the earliest sales first.
+    many = replay([deal(h, 0.45, size=30.0, close=None) for h in (2, 20, 10)])
+    assert [r["hours"] for r in many] == [20, 10] and sum(r["filled"] * r["price"] for r in many) == pytest.approx(STAKE)
+    said = replay_text([deal(20, 0.45), deal(19, 0.45, match="b", yes="2")], 3)
+    assert "2 张挂单" in said and "2 场（一共 3 场）" in said and "赚 +10.9" in said
+    assert "一笔也碰不上" in replay_text([], 3)
+
+
+def test_the_last_look_is_the_one_before_the_trade(tmp_path):
+    """Looks are at 21, 18 ... hours: what the price did since the last is not known yet."""
+    market = over(first_to_score_home=[(42, -0.01), (19, -0.03)])
+    market.done[FIRST.condition] = [trade(18.5, FIRST.yes, "SELL", 0.45), trade(17, FIRST.no, "BUY", 0.55)]
+    early, late = run(market, tmp_path).trades
+    true = market.true[FIRST.yes]
+    assert early["mid"] == pytest.approx(true - 0.03) and early["seen_mid"] == pytest.approx(true - 0.01)
+    assert late["seen_mid"] == pytest.approx(true - 0.03) and late["seen_fair"] == pytest.approx(true, abs=0.005)

@@ -10,7 +10,7 @@ from polybeta.core import evidence
 
 from . import VERSION
 from .contracts import LEAGUES
-from .rules import MAX_SPREAD, PRICES, TRUST
+from .rules import MAKE_EDGE, MAX_SPREAD, PRICES, STAKE, TRUST
 from .scan import LAST
 from .settle import CLOSE_FROM_SCAN, of_this_kickoff
 from .store import Store, moment
@@ -254,6 +254,45 @@ def trust(trades: Sequence[dict]) -> tuple[evidence.Estimate, evidence.Estimate]
     return spread, gap
 
 
+def replay(trades: Sequence[dict], tick: float = 0.01) -> list[dict]:
+    """The bids of ``rules.decide`` that these trades would have hit, one stake per side of a
+    contract, for whoever came first at his price. The bid is one step above the one that was
+    hit where the rules allow it and the book had room, else it is the same."""
+    spent: dict[tuple, float] = defaultdict(float)
+    out = []
+    for row in sorted(trades, key=lambda r: -r["hours"]):
+        if row["seen_mid"] is None or row["seen_fair"] < row["seen_mid"]:
+            continue
+        value = row["seen_mid"] + TRUST * (row["seen_fair"] - row["seen_mid"])
+        limit = math.floor((value - MAKE_EDGE) / tick + 1e-9) * tick
+        if limit < row["bid"] - 1e-9:
+            continue
+        room = limit >= row["bid"] + tick - 1e-9 and 2 * (row["mid"] - row["bid"]) >= 2 * tick - 1e-9
+        price, key = row["bid"] + tick * room, (row["yes"], row["side"])
+        shares = min(row["size"], (STAKE - spent[key]) / price)
+        if shares > 1e-9:
+            spent[key] += shares * price
+            out.append({**row, "price": price, "filled": shares})
+    return out
+
+
+def replay_text(trades: Sequence[dict], matches: int) -> str:
+    hit = replay(trades)
+    if not hit:
+        return "照现在的规则挂单，这些成交一笔也碰不上。"
+    ends = {}
+    for end in ("close", "paid"):
+        rows = [r for r in hit if r[end] is not None]
+        gain = [r["filled"] * (r[end] - r["price"]) for r in rows]
+        ends[end] = evidence.ratio(gain, [r["filled"] * r["price"] for r in rows], [r["match"] for r in rows])
+    bids, spent = len({(r["yes"], r["side"]) for r in hit}), sum(r["filled"] * r["price"] for r in hit)
+    return (
+        f"照现在的规则每 3 小时看一次盘、每次都排在最前面，会成交 {bids} 张挂单，分在 "
+        f"{len({r['match'] for r in hit})} 场（一共 {matches} 场），花 {spent:.0f} 美元。"
+        f"每 100 美元到收盘时赚 {_estimate(ends['close'])} 美元，按最后赔付算 {_estimate(ends['paid'])} 美元。"
+    )
+
+
 def study_text(result: Study) -> str:
     """The whole of ``poly soccer study``, what could not be used included."""
     parts = [
@@ -275,7 +314,10 @@ def study_text(result: Study) -> str:
         spread, gap = trust(result.trades)
         parts += [
             f"挂在中间价下面的部分，收盘时还值 {_estimate(spread)} %；算出来的价比中间价高出的部分，"
-            f"收盘时跟过来 {_estimate(gap)} %。下注规则按后面这个数等于 {100 * TRUST:.0f}% 算。",
+            f"收盘时跟过来 {_estimate(gap)} %。下注规则按 {100 * TRUST:.0f}% 算，因为它用的是上次看盘时的价，"
+            "旧一点，跟过来的也少一点。",
+            "",
+            replay_text(result.trades, result.matches),
             "",
         ]
     known = Counter({why: n for why, n in result.skipped.items() if not why.startswith("不做的盘口")})

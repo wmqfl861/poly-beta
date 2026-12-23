@@ -6,11 +6,11 @@
   "polysoccer/contracts.py": "b4d58bfdbb1f505033c50bc6121c54c98e20d4af480de600018c217951514ba5",
   "polysoccer/history.py": "10ee4dbcc771662e9adbf8e9c49a9038432077e22e5e69dc0aa665b0e52b4e84",
   "polysoccer/model.py": "308fca0bd8a82124de4d63224228f50af8d44afa02dd2fe36a5b1d517900a38d",
-  "polysoccer/report.py": "d7fa8214577b9e1389c77f85ee30fbef208e0011a355942272460c19aed8f91d",
-  "polysoccer/rules.py": "f643be505b90877b70177130460b290667db70f0baa0fa2308d63e5c727985ae",
+  "polysoccer/report.py": "7978434fc4489563f1ca38b0ab3b27af2eb55bc8964840c3962ea1bcdfc55c40",
+  "polysoccer/rules.py": "93131bf7bec7a29b87e881b290e41fb58b57f216ebd5cc2e558d0333572c4336",
   "polysoccer/scan.py": "5d370af96ed2cd1dbcdb49d119dfee8f6570f6e6b45f897f554bee014ab157b2",
   "polysoccer/settle.py": "5e25e72bf47379703c1545ee78f1690a2459b1c39f30a6413883b4ccf001c7ca",
   "polysoccer/store.py": "3a1270de23b3803c2c02f46779e244d53181e772fd5aff4bcbe97ad5ca7126ef",
-  "polysoccer/study.py": "431655b712e7ac875bf104f46443e92e5e798249183e9a6fbf064dcc9454e4ef"
+  "polysoccer/study.py": "f870bd6b76772b0ed0febd169c6314f44dae575106c8fd00b8bc791239a9db58"
  }
 }

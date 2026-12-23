@@ -2,8 +2,8 @@
 
 Fixed on 2026-12-23, before the first record was made, and reported under
 ``polysoccer.VERSION``. Changing a number here means a new version and an empty sample.
-The numbers come from ``poly soccer study``: the first forty of sixty days were used to pick
-them, the last twenty to see whether they hold.
+The numbers come from ``poly soccer study`` on the 865 matches of 2026-10-22 to 12-22: the
+first two thirds were used to pick them, the last third to see whether they hold.
 """
 
 from __future__ import annotations
@@ -28,20 +28,23 @@ WORST_MISS = 0.03
 """Main markets that no single score distribution fits within three cents are being
 updated one after the other, or misread: nothing is priced from them."""
 
-TRUST = 0.50
+TRUST = 0.45
 """How far the price is expected to come round to the fitted one; the rest of the gap is the
-thin market's own knowledge. @TRUST@"""
+thin market's own knowledge. Of the gap at the last look (they are three hours
+apart), the close bore out 46%, give or take 7, for the bids that were hit in the first two
+thirds of the matches, and 36%, give or take 13, in the last third. It is less close to
+kickoff, but on gaps this small that makes less than a tenth of a cent."""
 
 MAKE_EDGE = 0.01
 """How far below its worth a share is bid for: about a third of it goes to sellers who know
-better. A cent is one step of the price; half as much again halved the number of bids that
-were hit and did not make each of them worth more."""
+better. A cent is one step of the price. Half as much again made each bid that was hit
+worth a third more, but there were half as many."""
 FAR = 0.04
 """A gap that no book with both sides has been seen to have (3.2 cents was the widest of 448,
 2026-12-23): the contract is misread, or somebody knows something."""
 
 # Offers are not taken. Where the fitted price promised a cent or more after the fee, the
-# close bore out @TAKE@ cents of it before the fee, and the fee alone is @FEE@.
+# close bore out 1.4 cents before the fee, and the fee is 0.9: nothing was left in the last third.
 
 PRICES = (0.05, 0.95)
 MAX_SPREAD = 0.12
