@@ -837,17 +837,21 @@ def news_markdown(views: Mapping[str, tuple[Any, View]], readings: Any, tz: tzin
     ]
     if not decisions and readings.problem is None:
         return out + ["这次窗口里的主力没有要读的伤病新闻。", ""]
-    said = [(slug, d) for slug, d in decisions if d.why in ("news", "agrees", "report_newer")]
+    shown = ("news", "agrees", "date_alone", "report_newer")
+    said = [(slug, d) for slug, d in decisions if d.why in shown]
     quiet = sum(1 for _, d in decisions if d.why == "no_word")
     unread = sum(1 for _, d in decisions if d.why in ("unread", "error"))
     counted = sum(1 for _, d in decisions if d.why == "news")
     same = sum(1 for _, d in decisions if d.why == "agrees")
+    dated = sum(1 for _, d in decisions if d.why == "date_alone")
     counts = f"这次看了 {len(decisions)} 名球员的新闻（新读 {readings.read} 人"
     if readings.kept:
         counts += f"，{readings.kept} 人的新闻和上次一样、沿用上次读的"
     counts += f"）；{counted} 人按新闻定上场概率"
     if same:
         counts += f"；{same} 人新闻和伤病报告同一档，按报告算"
+    if dated:
+        counts += f"；{dated} 人只有 ESPN 的预计复出日期，不算新消息，按伤病报告算"
     if quiet:
         counts += f"；{quiet} 人没有这场打不打的新消息，按伤病报告算"
     if unread:
@@ -871,6 +875,8 @@ def news_markdown(views: Mapping[str, tuple[Any, View]], readings: Any, tz: tzin
                 verdict += "（伤病报告更新、说法不同，按报告）"
             elif d.why == "agrees":
                 verdict += "（和伤病报告同一档，按报告算）"
+            elif d.why == "date_alone":
+                verdict += "（只凭 ESPN 的预计复出日期，不算新消息，按报告算）"
             cap = f"{d.minutes:.0f}" if d.applied and d.minutes is not None else "—"
             reason = d.reason.replace("|", "/").replace("\n", " ")
             out.append(

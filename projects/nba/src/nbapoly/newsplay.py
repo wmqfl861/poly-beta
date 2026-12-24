@@ -32,7 +32,8 @@ At each scan, for the games starting within 36 hours (:data:`READ_WINDOW`):
   no more than the report's status (:data:`SAME`: questionable and toss_up, say)
   leaves the model's chance, which also knows his missed games and minutes; only a
   minutes limit in it counts. With no news, or a verdict of ``no_word``, the model
-  goes by the report as before.
+  goes by the report as before; and so it does when the only word that he plays is
+  ESPN's estimated return date (:func:`date_alone`).
 
 ``docs/preregistration/players.md`` (修改记录) registers this; the scan records the
 player model's margins without the news as well (``player_margins.plain_margin``)
@@ -121,6 +122,7 @@ LIMITED_SHARE = 0.7
 #: The ids of the pieces that are not news reports.
 REPORT_ID = "report"
 ESPN_ID = "espn"
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 VERDICT_ZH = {
     "plays": "会打",
@@ -190,6 +192,9 @@ class Piece:
     id: str
     at: datetime | None  # when it was published or last updated (UTC)
     text: str
+    #: Of ESPN's injury note only: its estimated return date, and what it says in words.
+    returns: str | None = None
+    comment: str = ""
 
 
 @dataclass(frozen=True)
@@ -258,9 +263,10 @@ def espn_piece(entry: Injury) -> Piece:
         parts.append("ESPN marks him a possible game-time decision")
     when = f", updated {_when(entry.updated)}" if entry.updated is not None else ""
     text = f"ESPN injury note{when}: " + "; ".join(parts) + "."
+    comment = (entry.comment or "").strip()
     if entry.comment:
-        text += f' "{entry.comment.strip()}"'
-    return Piece(ESPN_ID, entry.updated, text)
+        text += f' "{comment}"'
+    return Piece(ESPN_ID, entry.updated, text, returns=entry.return_date or None, comment=comment)
 
 
 def article_piece(item: NewsItem) -> Piece:
@@ -592,7 +598,8 @@ class Decision:
     chance: float | None  # the chance of playing the news sets; None when it sets none
     minutes: float | None  # the cap the news puts on his minutes, if any
     #: "news" (it sets the chance), "agrees" (it says what the report says: the model's
-    #: chance stands), "no_word", "report_newer", "unread", "refused" or "error"
+    #: chance stands), "date_alone" (only ESPN's estimated return date says he plays: the
+    #: model's chance stands), "no_word", "report_newer", "unread", "refused" or "error"
     why: str
     reason: str  # the reader's, in Chinese
     basis_at: datetime | None  # the newest piece the verdict rests on
@@ -602,6 +609,27 @@ class Decision:
     def applied(self) -> bool:
         """Whether the news changes anything: his chance, or his minutes."""
         return self.chance is not None or self.minutes is not None
+
+
+def date_alone(evidence: Evidence, news: Sequence[Piece]) -> bool:
+    """Whether all that ``news`` says of this game is that ESPN's estimated return date has come.
+
+    ESPN gives such a date for every player on its list, and for one ruled out of a game
+    it is as a rule the day of his team's next, whether or not he is any better: "status
+    Out; estimated return 2026-12-23. 'Caruso (ankle) has been ruled out for Tuesday's game
+    against Detroit.'" for the game of Wednesday the 23rd. The reader took that for
+    "expected back" (0.933). Of the 20 it first read so for the games of 2026-12-12 to
+    12-23, 8 played; the report alone gave them 39% on average. A note whose words name
+    this game's weekday speaks of the game itself, and is news like any other.
+    """
+    day = evidence.game.start.astimezone(EASTERN).date()
+    return bool(news) and all(
+        p.id == ESPN_ID
+        and p.returns is not None
+        and p.returns <= day.isoformat()
+        and WEEKDAYS[day.weekday()] not in p.comment
+        for p in news
+    )
 
 
 def decide(evidence: Evidence, read: Read | None, digest: str | None = None) -> Decision:
@@ -658,6 +686,8 @@ def decide(evidence: Evidence, read: Read | None, digest: str | None = None) -> 
             minutes = LIMITED_SHARE * evidence.usual
     if SAME.get(evidence.state) == verdict:
         return made("agrees", None, minutes, basis_at)
+    if verdict in ("plays", "likely") and date_alone(evidence, news):
+        return made("date_alone", None, minutes, basis_at)
     return made("news", CHANCES[verdict], minutes, basis_at)
 
 

@@ -134,6 +134,65 @@ def test_a_minutes_limit_caps_him_only_when_he_may_play():
     assert newsplay.decide(e, ok("unlikely", minutes=20.0)).minutes is None
 
 
+def dated(comment="Star (ankle) is out for Friday's game in Miami.", returns="2026-12-06", **said):
+    """ESPN's note on a player ruled out of the game before: it dates his return to this one."""
+    said = dict(updated=NOW - timedelta(hours=30), return_date=returns, comment=comment) | said
+    return newsplay.espn_piece(injury(**said))
+
+
+def test_an_estimated_return_date_alone_is_no_news_that_he_plays():
+    note = dated()
+    assert (note.returns, note.comment) == (
+        "2026-12-06",
+        "Star (ankle) is out for Friday's game in Miami.",
+    )
+    e = evidence(state="unsubmitted", pieces=(note,))
+    for basis in (("espn",), ("espn", "report"), ()):
+        d = newsplay.decide(e, ok("likely", basis=basis))
+        assert (d.why, d.verdict, d.chance, d.applied) == ("date_alone", "likely", None, False)
+        assert d.basis_at == NOW - timedelta(hours=30)
+    assert newsplay.decide(e, ok("plays", basis=("espn",))).why == "date_alone"
+    assert newsplay.overrides({"star": d}) == {}
+    # The date of a game before this one is no more than that either.
+    before = evidence(state="absent", pieces=(dated(returns="2026-12-05"),))
+    assert newsplay.decide(before, ok("likely", basis=("espn",))).why == "date_alone"
+    # A minutes limit in it still counts, and a probable player is still what the report says.
+    limited = newsplay.decide(e, ok("likely", basis=("espn",), minutes=20.0))
+    assert (limited.why, limited.chance, limited.minutes) == ("date_alone", None, 20.0)
+    probable = evidence(state="probable", pieces=(note,))
+    assert newsplay.decide(probable, ok("likely", basis=("espn",))).why == "agrees"
+
+
+def test_a_note_that_speaks_of_the_game_itself_is_news():
+    def decided(verdict, *pieces, basis=("espn",)):
+        return newsplay.decide(
+            evidence(state="unsubmitted", pieces=pieces), ok(verdict, basis=basis)
+        )
+
+    # Its words name the day of this game, a Sunday.
+    sunday = dated("Star, out for Friday's game, is planning to make his debut Sunday.")
+    assert decided("likely", sunday).chance == newsplay.CHANCES["likely"]
+    # A news report says it too, or he is read from a note without a date.
+    report = newsplay.article_piece(article("a1", 20))
+    assert decided("likely", dated(), report, basis=("espn", "a1")).why == "news"
+    assert decided("likely", dated(), report, basis=()).why == "news"
+    assert decided("likely", dated(returns=None)).why == "news"
+    # The date says he may be back: it leaves the game open, or puts him out of it.
+    assert decided("toss_up", dated()).chance == newsplay.CHANCES["toss_up"]
+    assert decided("out", dated(returns="2026-12-08")).chance == newsplay.CHANCES["out"]
+
+
+def test_the_reader_is_shown_the_return_date_as_before():
+    note = dated()
+    assert note.text == (
+        "ESPN injury note, updated Fri 2026-12-04 21:00 ET: status Out; estimated return "
+        '2026-12-06. "Star (ankle) is out for Friday\'s game in Miami."'
+    )
+    # What it is compared with is not part of what is read: a reading kept still counts.
+    bare = replace(note, returns=None, comment="")
+    assert evidence(pieces=(note,)).digest() == evidence(pieces=(bare,)).digest()
+
+
 def test_the_chances_follow_the_official_statuses_order():
     order = ["out", "unlikely", "toss_up", "likely", "plays"]
     chances = [newsplay.CHANCES[v] for v in order]
@@ -468,6 +527,25 @@ def test_the_section_shows_what_the_news_said_beside_the_report():
     assert (
         "| 太阳 @ 火箭 | 火箭 H1 | 大概率出战 | 预计会打（和伤病报告同一档，按报告算） |" in lines
     )
+
+
+def test_the_section_says_when_the_return_date_was_all_there_was():
+    context = Context({"hou": HOME, "phx": AWAY}, USUAL)
+    v = liveplayers.view(context, GAME_ROW, NOW, {}, play=Chances({"star": 0.24}))
+    decision = newsplay.decide(
+        evidence(state="unsubmitted", pieces=(dated(),)), ok("likely", basis=("espn",))
+    )
+    readings = newsplay.Readings({"g": {"star": decision}}, read=1)
+
+    class Game:
+        home, away = "hou", "phx"
+
+    lines = "\n".join(liveplayers.news_markdown({"g": (Game, v)}, readings, timezone.utc))
+    assert "0 人按新闻定上场概率；1 人只有 ESPN 的预计复出日期，不算新消息，按伤病报告算。" in lines
+    assert (
+        "| 太阳 @ 火箭 | 火箭 STAR | 球队未交名单 "
+        "| 预计会打（只凭 ESPN 的预计复出日期，不算新消息，按报告算） | 24% / 24% | — | 理由 |"
+    ) in lines
 
 
 # --- the chance of playing without news ------------------------------------------------
