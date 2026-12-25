@@ -440,14 +440,17 @@ def test_own_test_reports_the_check_again_for_each_stretch_of_recording_time(tmp
         assert registered == check_markdown(store, date(2026, 12, 8), LAST_DAY)
         rows = check_rows(store, "total")
     assert "| 让分 | 24 | 21 | 7 |" in registered
-    assert split.count("起用时间待补") == 1 and "不参与结论" in split  # the change of 12-24
-    before, between, since = split.split("\n### ")[1:]
+    assert "起用时间待补" not in split and "不参与结论" in split
+    before, between, *later = split.split("\n### ")[1:]
     assert before.startswith("2026-12-10 19:49 UTC 之前记下的")
     assert "| 让分 | 9 | 9 | 3 |" in before and "| 总分 | 9 | 9 | 3 |" in before
     assert between.startswith("2026-12-10 19:49 UTC 起、2026-12-16 05:50 UTC 之前记下的")
     assert "| 让分 | 15 | 12 | 4 |" in between
     # The made-up records all come before the first scan on PR 13's and PR 14's code.
-    assert since.startswith("2026-12-16 05:50 UTC 起记下的") and "这段时间没有记录的比赛。" in since
+    rostered, since = later
+    assert rostered.startswith("2026-12-16 05:50 UTC 起、2026-12-25 01:49 UTC 之前记下的")
+    assert since.startswith("2026-12-25 01:49 UTC 起记下的")
+    assert all("这段时间没有记录的比赛。" in part for part in later)
     # The same numbers as the check's, on the stretch's records; no verdicts.
     fixed = datetime(2026, 12, 10, 19, 49, 18, tzinfo=timezone.utc)
     merged = datetime(2026, 12, 16, 5, 50, 4, tzinfo=timezone.utc)

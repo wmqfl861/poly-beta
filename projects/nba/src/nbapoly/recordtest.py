@@ -372,12 +372,15 @@ CHANGES: tuple[Change, ...] = (
         "PR 14",
         datetime(2026, 12, 16, 5, 50, 4, tzinfo=timezone.utc),
     ),
-    # Its first scan is not known before it is merged; its time goes in here then.
+    # PR 9 of poly-beta was merged into its main at 2026-12-25 01:18:08 UTC, after the scan of
+    # 2026-12-24 23:49:43, the last on the code before it. The scheduled run that fired at
+    # 01:48 used the merge (07ce643) and scanned at 01:49:34, with no scan between
+    # (players.md, change log of 2026-12-25).
     Change(
         "AI 只凭 ESPN 的预计复出日期说会打的，不算新消息",
         "2026-12-24 约 18:40 UTC",
-        "poly-beta 的分支 claude/nba-return-dates",
-        None,
+        "poly-beta 的 PR 9",
+        datetime(2026, 12, 25, 1, 49, 34, tzinfo=timezone.utc),
     ),
 )
 
