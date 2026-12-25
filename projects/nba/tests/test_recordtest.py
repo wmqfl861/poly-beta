@@ -103,6 +103,8 @@ def test_the_versions_comparison_runs_on_an_empty_archive(tmp_path):
 CHANGED = datetime(2026, 12, 10, 19, 49, 18, tzinfo=timezone.utc)
 #: The first scan on PR 13's and PR 14's code, both merged after the 03:49:49 scan.
 MERGED = datetime(2026, 12, 16, 5, 50, 4, tzinfo=timezone.utc)
+#: The first scan on the code of poly-beta's PR 9, merged at 01:18:08.
+DATED = datetime(2026, 12, 25, 1, 49, 34, tzinfo=timezone.utc)
 
 
 def test_the_records_are_split_at_the_first_scan_that_used_each_change():
@@ -110,27 +112,34 @@ def test_the_records_are_split_at_the_first_scan_that_used_each_change():
     assert fix.effective == CHANGED and fix.via == "提交 1cdbeb6"
     assert (rosters.via, history.via) == ("PR 13", "PR 14")
     assert rosters.effective == history.effective == MERGED  # both from the same scan
-    assert "预计复出日期" in dates.name and dates.effective is None  # its first scan is to come
-    before, between, since = recordtest.stretches()
-    assert [(s.since, s.until) for s in (before, between, since)] == [
+    assert "预计复出日期" in dates.name and dates.via == "poly-beta 的 PR 9"
+    assert dates.effective == DATED
+    before, between, rostered, since = recordtest.stretches()
+    assert [(s.since, s.until) for s in (before, between, rostered, since)] == [
         (None, CHANGED),
         (CHANGED, MERGED),
-        (MERGED, None),
+        (MERGED, DATED),
+        (DATED, None),
     ]
     # The 18:21 scan recorded the neutral-site game the old way; the 19:49 one used the fix.
     assert before.holds(datetime(2026, 12, 10, 18, 21, 27, tzinfo=timezone.utc))
     assert between.holds(CHANGED) and not before.holds(CHANGED)
     # The 03:49:49 scan recorded on the code before both merges; the 05:50:04 one used both.
     assert between.holds(datetime(2026, 12, 16, 3, 49, 49, tzinfo=timezone.utc))
-    assert since.holds(MERGED) and not between.holds(MERGED)
-    assert (before.title, between.title, since.title) == (
+    assert rostered.holds(MERGED) and not between.holds(MERGED)
+    # The 23:49:43 scan was the last before the merge of 12-25; the 01:49:34 one used it.
+    assert rostered.holds(datetime(2026, 12, 24, 23, 49, 43, tzinfo=timezone.utc))
+    assert since.holds(DATED) and not rostered.holds(DATED)
+    assert (before.title, between.title, rostered.title, since.title) == (
         "2026-12-10 19:49 UTC 之前记下的",
         "2026-12-10 19:49 UTC 起、2026-12-16 05:50 UTC 之前记下的",
-        "2026-12-16 05:50 UTC 起记下的",
+        "2026-12-16 05:50 UTC 起、2026-12-25 01:49 UTC 之前记下的",
+        "2026-12-25 01:49 UTC 起记下的",
     )
     text = "\n".join(recordtest.split_intro())
-    assert text.count("起用时间待补") == 1 and "不参与结论" in text
+    assert "起用时间待补" not in text and "不参与结论" in text
     assert text.count("2026-12-16 05:50 UTC 那次扫描起用") == 2
+    assert text.count("2026-12-25 01:49 UTC 那次扫描起用") == 1
     # A change whose first scan is not known splits nothing.
     pending = [recordtest.CHANGES[0]] + [
         recordtest.Change(c.name, c.written, c.via, None) for c in recordtest.CHANGES[1:]
@@ -162,13 +171,16 @@ def test_the_players_test_reports_its_numbers_again_for_each_stretch(tmp_path):
     assert registered.startswith("# 球员模型：事先登记的检验")
     assert "## 附带：上场概率改了以后记下的比赛（不参与结论）" in registered
     assert "扫描记录的比赛 24 场" in registered
-    before, between, since = split.split("\n### ")[1:]
+    before, between, *later = split.split("\n### ")[1:]
     assert before.startswith("2026-12-10 19:49 UTC 之前记下的")
     assert "扫描记录的比赛 9 场" in before and "这 9 场里有 2 场是上场概率改动之前记下的" in before
     assert between.startswith("2026-12-10 19:49 UTC 起、2026-12-16 05:50 UTC 之前记下的")
     assert "扫描记录的比赛 15 场" in between and "上场概率改动之前" not in between
-    # The made-up records all come before the merges' first scan.
-    assert since.startswith("2026-12-16 05:50 UTC 起记下的") and "这段时间没有记录的比赛。" in since
+    # The made-up records all come before the first scan on PR 13's and PR 14's code.
+    rostered, since = later
+    assert rostered.startswith("2026-12-16 05:50 UTC 起、2026-12-25 01:49 UTC 之前记下的")
+    assert since.startswith("2026-12-25 01:49 UTC 起记下的")
+    assert all("这段时间没有记录的比赛。" in part for part in later)
     # The same numbers as the registered test's, on the stretch's records; no verdicts.
     with Store(db) as store:
         calls = store.player_calls()
@@ -189,4 +201,4 @@ def test_the_players_test_of_an_empty_archive_has_no_record_in_any_stretch(tmp_p
     status, text = run_with(["players", "test", "--db", db], *scan_inputs())
     assert status == 0
     split = text.split(recordtest.SPLIT_HEADING)[1]
-    assert split.count("这段时间没有记录的比赛。") == 3
+    assert split.count("这段时间没有记录的比赛。") == 4

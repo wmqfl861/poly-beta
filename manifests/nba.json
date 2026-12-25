@@ -45,7 +45,7 @@
   "src/nbapoly/ratings.py": "2271691ba96da0d13ca583163538689c9e8f96b140101362ada3577f7862d940",
   "src/nbapoly/recentform.py": "14eb6fdc47b441a1a1b044ac45924affd174fb25236b830b54b3f8d6e29ff6f8",
   "src/nbapoly/recommend.py": "cf4bd0d84e014eb95b56146bb6eb7790d4ef15792ecd286d289d2b8f2cc48c1b",
-  "src/nbapoly/recordtest.py": "12dd2a14b182c7321d271beb638a6aee7d33b174ba579c7a95477873a1875db9",
+  "src/nbapoly/recordtest.py": "b8e25f91954963c8e53114c885822936682e9693bac2073ee26c7ff94f5b6266",
   "src/nbapoly/replay.py": "d9e869ad96f74078e5b13fe0bd0ad646134365204856c481c41f0a569da1287f",
   "src/nbapoly/report.py": "05f1673226ad002c1df291c96d76c661f26779a31efca9c372820350a5ff7438",
   "src/nbapoly/review.py": "fbf8d6f35ae46a998099def05d6a0d68c98f55739034da00a0af3308309583fd",
