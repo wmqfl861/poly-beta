@@ -337,11 +337,12 @@ class Change:
     effective: datetime | None
 
 
-#: The player model's changes since its first record, as Ak counted them on 2026-12-14
-#: (players.md and own-model.md, change logs). The own model's margin and total come from
-#: the player model, so they are the own model's changes too; the closing prices' change
-#: of source is not one. Each is in force from the first scheduled scan that used it, and
-#: the records are split there; while that scan's time is None here, they are not.
+#: The player model's changes since its first record, as Ak counted them on 2026-12-14,
+#: and the one made since (players.md and own-model.md, change logs). The own model's
+#: margin and total come from the player model, so they are the own model's changes too;
+#: the closing prices' change of source is not one. Each is in force from the first
+#: scheduled scan that used it, and the records are split there; while that scan's time
+#: is None here, they are not.
 CHANGES: tuple[Change, ...] = (
     # The fix was committed at 18:31 UTC, after the 18:21:27 scan that recorded the
     # neutral-site game the old way; the next scan, at 19:49:18, gave that game a home
@@ -370,6 +371,13 @@ CHANGES: tuple[Change, ...] = (
         "2026-12-14 约 08:40 UTC",
         "PR 14",
         datetime(2026, 12, 16, 5, 50, 4, tzinfo=timezone.utc),
+    ),
+    # Its first scan is not known before it is merged; its time goes in here then.
+    Change(
+        "AI 只凭 ESPN 的预计复出日期说会打的，不算新消息",
+        "2026-12-24 约 18:40 UTC",
+        "poly-beta 的分支 claude/nba-return-dates",
+        None,
     ),
 )
 

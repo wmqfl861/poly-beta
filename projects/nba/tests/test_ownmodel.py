@@ -440,7 +440,7 @@ def test_own_test_reports_the_check_again_for_each_stretch_of_recording_time(tmp
         assert registered == check_markdown(store, date(2026, 12, 8), LAST_DAY)
         rows = check_rows(store, "total")
     assert "| 让分 | 24 | 21 | 7 |" in registered
-    assert "起用时间待补" not in split and "不参与结论" in split
+    assert split.count("起用时间待补") == 1 and "不参与结论" in split  # the change of 12-24
     before, between, since = split.split("\n### ")[1:]
     assert before.startswith("2026-12-10 19:49 UTC 之前记下的")
     assert "| 让分 | 9 | 9 | 3 |" in before and "| 总分 | 9 | 9 | 3 |" in before

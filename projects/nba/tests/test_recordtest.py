@@ -106,10 +106,11 @@ MERGED = datetime(2026, 12, 16, 5, 50, 4, tzinfo=timezone.utc)
 
 
 def test_the_records_are_split_at_the_first_scan_that_used_each_change():
-    (fix, rosters, history) = recordtest.CHANGES
+    (fix, rosters, history, dates) = recordtest.CHANGES
     assert fix.effective == CHANGED and fix.via == "提交 1cdbeb6"
     assert (rosters.via, history.via) == ("PR 13", "PR 14")
     assert rosters.effective == history.effective == MERGED  # both from the same scan
+    assert "预计复出日期" in dates.name and dates.effective is None  # its first scan is to come
     before, between, since = recordtest.stretches()
     assert [(s.since, s.until) for s in (before, between, since)] == [
         (None, CHANGED),
@@ -128,7 +129,7 @@ def test_the_records_are_split_at_the_first_scan_that_used_each_change():
         "2026-12-16 05:50 UTC 起记下的",
     )
     text = "\n".join(recordtest.split_intro())
-    assert "起用时间待补" not in text and "不参与结论" in text
+    assert text.count("起用时间待补") == 1 and "不参与结论" in text
     assert text.count("2026-12-16 05:50 UTC 那次扫描起用") == 2
     # A change whose first scan is not known splits nothing.
     pending = [recordtest.CHANGES[0]] + [
@@ -138,7 +139,7 @@ def test_the_records_are_split_at_the_first_scan_that_used_each_change():
         (None, CHANGED),
         (CHANGED, None),
     ]
-    assert "\n".join(recordtest.split_intro(pending)).count("起用时间待补") == 2
+    assert "\n".join(recordtest.split_intro(pending)).count("起用时间待补") == 3
 
 
 def synthetic_archive(tmp_path) -> str:
