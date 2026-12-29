@@ -159,6 +159,9 @@ fi
 # model of our own (--own, docs/preregistration/own-model.md): every outcome is priced
 # from the player model's margin and points, moved toward Polymarket's main lines, and
 # its own paper rule records each game once; the first version records nothing with it.
+# Beside it two paper rules with new algorithms record: on totals since 2026-12-23
+# (docs/preregistration/own-total-form.md), on spreads since 2026-12-29
+# (docs/preregistration/own-spread-form.md).
 # Since 2026-12-29 three models also record each side's points against Polymarket's team
 # totals: our own, the same with the recent-form correction, and the player model
 # (docs/preregistration/team-totals.md). Those are listed on the day of the game only,

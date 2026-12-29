@@ -83,6 +83,26 @@ def test_the_star_is_rated_by_how_the_score_went_with_him_on_the_floor():
     assert ratings.of("nobody") == ratings.unknown
 
 
+def test_other_scores_and_what_pulls_on_them_are_fitted_beside_the_players():
+    data, moment = history(), FIRST + timedelta(days=240)
+    plain = data.stint_margin.copy()
+    lead = np.array([plain[4 * (i // 4) : i].sum() for i in range(len(plain))])
+    controls = lead[:, None]
+    # The side ahead gives a fifth of its lead back in every stint.
+    pulled = plain - 0.2 * lead
+    clean = fit_ratings(data, moment, LOOSE, controls=controls)
+    found = fit_ratings(data, moment, LOOSE, margins=pulled, controls=controls)
+    assert found.rating == pytest.approx(clean.rating)
+    assert found.home_edge == pytest.approx(clean.home_edge)
+    # Left out, it is held against the stand-in, who comes on with the bigger leads.
+    blind = fit_ratings(data, moment, LOOSE, margins=pulled)
+    assert blind.of("a5") < clean.of("a5") - 2.0
+    doubled = fit_ratings(data, moment, LOOSE, margins=2.0 * plain)
+    once = fit_ratings(data, moment, LOOSE)
+    assert doubled.of("a0") == pytest.approx(2.0 * once.of("a0"))
+    assert np.array_equal(data.stint_margin, plain)
+
+
 def test_only_games_known_three_hours_before_count():
     data = history()
     early = fit_ratings(data, FIRST + timedelta(days=100, hours=2), LOOSE)
