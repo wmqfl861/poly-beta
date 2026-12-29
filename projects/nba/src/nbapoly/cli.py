@@ -157,7 +157,8 @@ def _parser() -> argparse.ArgumentParser:
     scan_cmd.add_argument(
         "--morale",
         action="store_true",
-        help="同时算新闻士气指数（要带 --db；新闻和打分由 morale collect / morale score 准备）",
+        help="同时算新闻士气指数（要带 --db；新闻和打分由 morale collect / morale score 准备）；"
+        "和 --own 一起用时，另记一条把它加进让分公平值的模拟盘（docs/preregistration/own-spread-news.md）",
     )
     scan_cmd.add_argument(
         "--morale-scorer",
@@ -455,7 +456,7 @@ def main(
         if args.command == "players":
             return _players(args, out, now)
         if args.command == "own":
-            return _own(args, out)
+            return _own(args, out, now)
         if args.command == "morale":
             espn = sportsbook if sportsbook is not None else EspnClient()
             return _morale(args, espn, out, now)
@@ -795,6 +796,9 @@ def _scan(
             own_section = _own_section(result, snap, store, args.bankroll)
             text, count = _form_section(own_run, snap, store, args.bankroll)
             own_section = (f"{own_section[0]}\n\n{text}", own_section[1] + count)
+        news_margin_section = None
+        if args.own and args.morale:
+            news_margin_section = _news_margin_section(args, result, snap, store)
         players_section = None
         with_players: list[tuple[str, str, int]] = []
         players_run = own_run  # the player model's run at this scan, if it ran
@@ -891,6 +895,11 @@ def _scan(
         from .report import add_paper_section
 
         text = add_paper_section(text, own_section[0], NAME, own_section[1])
+    if news_margin_section is not None:
+        from .newsmargin import NAME as NEWS_NAME
+        from .report import add_paper_section
+
+        text = add_paper_section(text, news_margin_section[0], NEWS_NAME, news_margin_section[1])
     if totals_section is not None:
         from .livetotals import add_to_report
 
@@ -1641,6 +1650,52 @@ def _with_players_sections(
     return out
 
 
+def _scored_news(
+    store: Store, scorer: str, now: datetime
+) -> tuple[list[Any], int, datetime | None]:
+    """The news that counts in a team's index at ``now``: the articles with a score, how many
+    still wait for one, and when the news was last read."""
+    from . import morale
+
+    since = now - morale.WINDOW
+    last = store.last_morale_collection(now)
+    return (
+        store.morale_articles(scorer, since),
+        len(store.morale_pending(scorer, since, seen_by=now)),
+        last[0] if last is not None else None,
+    )
+
+
+def _news_margin_section(
+    args: argparse.Namespace, result: Scan, snap: Any, store: Store | None
+) -> tuple[str, int]:
+    """The own model's spreads with the news in them (``newsmargin``), beside the registered
+    rule, which it leaves as it is: a report section, and how many new bets."""
+    from . import morale, newsmargin
+
+    if store is None:
+        problem = "要带 --db：新闻和打分都存在扫描数据库里"
+        return newsmargin.markdown([], 0, problem=problem), 0
+    earlier = store.totals_b_calls(newsmargin.RULE)
+    now = snap.taken_at
+    try:
+        scorer = args.morale_scorer or morale.scorer_name()
+        articles, waiting_articles, collected_at = _scored_news(store, scorer, now)
+        if not morale.whole(now, waiting_articles, collected_at):
+            problem = "新闻还没读全或没打完分（见“新闻士气”一节），等下一次扫描"
+            return newsmargin.markdown([], len(earlier), problem=problem), 0
+        calls, waiting = newsmargin.make_calls(
+            result, snap, articles, earlier, bankroll=args.bankroll
+        )
+    except Exception as exc:  # noqa: BLE001 - the rest of the scan must still come out
+        problem = f"{type(exc).__name__}: {exc}"
+        return newsmargin.markdown([], len(earlier), problem=problem), 0
+    for call in calls:
+        store.record_totals_b_call(call.call, newsmargin.RULE)
+    section = newsmargin.markdown(calls, len(earlier), waiting=waiting)
+    return section, sum(1 for c in calls if c.call.bet is not None)
+
+
 def _morale_section(args: argparse.Namespace, result: Scan, store: Store | None, tz: Any) -> str:
     """Each team's news morale index for the games in the window, recorded once a game."""
     from . import morale
@@ -1652,11 +1707,7 @@ def _morale_section(args: argparse.Namespace, result: Scan, store: Store | None,
             result.games, [], [], 0, now, tz, scorer=scorer, waiting_articles=0,
             problem="要带 --db：新闻和打分都存在扫描数据库里",
         )  # fmt: skip
-    since = now - morale.WINDOW
-    articles = store.morale_articles(scorer, since)
-    waiting_articles = len(store.morale_pending(scorer, since, seen_by=now))
-    last = store.last_morale_collection(now)
-    collected_at = last[0] if last is not None else None
+    articles, waiting_articles, collected_at = _scored_news(store, scorer, now)
     earlier = store.morale_calls(scorer)
     calls, _ = morale.make_calls(
         result.games,
@@ -1833,7 +1884,7 @@ def _ledger(args: argparse.Namespace, out: TextIO, now: datetime) -> int:
     return 0
 
 
-def _own(args: argparse.Namespace, out: TextIO) -> int:
+def _own(args: argparse.Namespace, out: TextIO, now: datetime) -> int:
     """The registered check of our own model (docs/preregistration/own-model.md)."""
     from . import ownmodel
 
@@ -1853,11 +1904,14 @@ def _own(args: argparse.Namespace, out: TextIO) -> int:
         # recording time between the player model's changes (own-model.md, change log of
         # 2026-12-14).
         text += "\n\n" + ownmodel.split_markdown(inputs, first, last)
-        from . import recentform
+        from . import newsmargin, recentform
 
         compared = recentform.comparison_markdown(store)
         if compared is not None:
             text += "\n\n" + compared
+        with_news = newsmargin.check_markdown(store, now)
+        if with_news is not None:
+            text += "\n\n" + with_news
     print(text, file=out)
     return 0
 
@@ -2344,6 +2398,9 @@ def _review(args: argparse.Namespace, out: TextIO) -> int:
         from . import recentform
 
         form_text = recentform.results_markdown(store, ZoneInfo(args.tz))
+        from . import newsmargin
+
+        news_text = newsmargin.results_markdown(store, ZoneInfo(args.tz))
     print(review_markdown(result, tz=ZoneInfo(args.tz)), file=out)
     if calls:
         print("\n" + results_markdown(totals, len(calls), ZoneInfo(args.tz)), file=out)
@@ -2363,6 +2420,8 @@ def _review(args: argparse.Namespace, out: TextIO) -> int:
         print("\n" + own_text, file=out)
     if form_text is not None:
         print("\n" + form_text, file=out)
+    if news_text is not None:
+        print("\n" + news_text, file=out)
     return 0
 
 
