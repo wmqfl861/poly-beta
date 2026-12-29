@@ -36,6 +36,12 @@ NAMES = {
     "own-total-form": "自建模型·总分（加近期状态）",
     "players-3pt": "球员模型·让分",
     "players-total-4pt": "球员模型·总分",
+    "own-team-total-away": "自建模型·单队大小分",
+    "own-team-total-home": "自建模型·单队大小分",
+    "own-team-total-form-away": "自建模型·单队大小分（加近期状态）",
+    "own-team-total-form-home": "自建模型·单队大小分（加近期状态）",
+    "players-team-total-3pt-away": "球员模型·单队大小分",
+    "players-team-total-3pt-home": "球员模型·单队大小分",
 }
 RULES = tuple(NAMES)
 #: Each table and the voided records' table beside it.

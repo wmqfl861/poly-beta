@@ -25,8 +25,8 @@ model alone, which moves it 70% of the way to Polymarket's
   that wide says the model has missed some news.
 
 ``docs/preregistration/players-total.md`` says how the records are checked.
-Record only, not advice. Team totals are not bet: there are no past prices to
-test a rule on them with.
+Record only, not advice. Each side's own points have rules of their own
+(:mod:`nbapoly.teamtotals`).
 """
 
 from __future__ import annotations

@@ -159,6 +159,10 @@ fi
 # model of our own (--own, docs/preregistration/own-model.md): every outcome is priced
 # from the player model's margin and points, moved toward Polymarket's main lines, and
 # its own paper rule records each game once; the first version records nothing with it.
+# Since 2026-12-29 three models also record each side's points against Polymarket's team
+# totals: our own, the same with the recent-form correction, and the player model
+# (docs/preregistration/team-totals.md). Those are listed on the day of the game only,
+# about 13:07 UTC, so a scan before that says "还没挂出" and leaves them to a later one.
 report="$reports/$stamp-scan.md"
 if ! python -m nbapoly scan --bankroll 1000 --hours 48 --db data/nbapoly.sqlite --own \
     --players --morale --tz Asia/Shanghai \

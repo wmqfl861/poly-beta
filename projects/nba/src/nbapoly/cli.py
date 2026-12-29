@@ -174,7 +174,8 @@ def _parser() -> argparse.ArgumentParser:
         "--own",
         action="store_true",
         help="按自建模型定价，不用 DraftKings：净胜分和总分来自球员模型，往 Polymarket 主盘收缩后给每个结果"
-        "算公平概率，并记自建模型模拟盘（2026-12-08 起；要用历史数据库和伤病报告库，第一版不再记）",
+        "算公平概率，并记自建模型模拟盘（2026-12-08 起；要用历史数据库和伤病报告库，第一版不再记）；"
+        "两队的单队大小分也各记一次，和 --players 一起用时球员模型也记",
     )
 
     ingest = commands.add_parser(
@@ -455,7 +456,7 @@ def main(
         if args.command == "players":
             return _players(args, out, now)
         if args.command == "own":
-            return _own(args, out)
+            return _own(args, out, now)
         if args.command == "morale":
             espn = sportsbook if sportsbook is not None else EspnClient()
             return _morale(args, espn, out, now)
@@ -851,11 +852,16 @@ def _scan(
                 with_players = _with_players_sections(
                     args, result, snap, book_games, store, ZoneInfo(args.tz), run
                 )
+        team_totals_section = None
+        if own_run is not None:
+            team_totals_section = _team_totals_section(
+                args, own_run, result, snap, store, ZoneInfo(args.tz)
+            )
         morale_section = None
         if args.morale:
             morale_section = _morale_section(args, result, store, ZoneInfo(args.tz))
-        # The two models' bets of the games this scan recorded, as one recommendation
-        # per game (nbapoly.combined); read from what the rules have just recorded.
+        # The models' bets of the games this scan recorded, as one recommendation per
+        # game (nbapoly.combined); read from what the rules have just recorded.
         combined_section = None
         if args.own and args.players and store is not None:
             from . import combined
@@ -908,6 +914,11 @@ def _scan(
 
         for section, name, count in with_players:
             text = add_paper_section(text, section, name, count)
+    if team_totals_section is not None:
+        from .report import add_paper_section
+        from .teamtotals import NAME as TEAM_TOTALS
+
+        text = add_paper_section(text, team_totals_section[0], TEAM_TOTALS, team_totals_section[1])
     if combined_section is not None:
         from .combined import add_to_report as add_combined
 
@@ -1087,6 +1098,8 @@ class _PlayerRun:
     report_used: Any = None
     #: The rosters read at the scan, as read (team -> athlete id -> name), for the archive.
     read_rosters: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    #: What the own model has been missing lately (:func:`_recent_misses`), once worked out.
+    misses: list[Any] | None = None
 
 
 def _news_rows(run: _PlayerRun) -> list[tuple[str, Any, float | None]]:
@@ -1833,7 +1846,7 @@ def _ledger(args: argparse.Namespace, out: TextIO, now: datetime) -> int:
     return 0
 
 
-def _own(args: argparse.Namespace, out: TextIO) -> int:
+def _own(args: argparse.Namespace, out: TextIO, now: datetime) -> int:
     """The registered check of our own model (docs/preregistration/own-model.md)."""
     from . import ownmodel
 
@@ -1853,8 +1866,12 @@ def _own(args: argparse.Namespace, out: TextIO) -> int:
         # recording time between the player model's changes (own-model.md, change log of
         # 2026-12-14).
         text += "\n\n" + ownmodel.split_markdown(inputs, first, last)
-        from . import recentform
+        from . import recentform, teamtotals
 
+        on_teams = teamtotals.report_markdown(store, now)
+        if on_teams is not None:
+            text += "\n\n" + on_teams
+        # Last: own-total-form.md registers its verdict as "the last section".
         compared = recentform.comparison_markdown(store)
         if compared is not None:
             text += "\n\n" + compared
@@ -2089,6 +2106,21 @@ def _own_section(result: Scan, snap: Any, store: Store | None, bankroll: float) 
     return section, sum(1 for call in calls if call.bet is not None)
 
 
+def _recent_misses(run: _PlayerRun, now: datetime, store: Store | None) -> list[Any]:
+    """The own model's recent misses at the scan (``recentform``), worked out once; the totals
+    they are measured from are kept in the scan database."""
+    from . import recentform
+
+    if run.misses is None:
+        kept = store.own_expected(recentform.VERSION) if store is not None else {}
+        known = set(kept)
+        run.misses = recentform.misses(run.context, now, kept)
+        if store is not None:
+            fresh = {game: value for game, value in kept.items() if game not in known}
+            store.record_own_expected(fresh, recentform.VERSION)
+    return run.misses
+
+
 def _form_section(
     run: _PlayerRun | None, snap: Any, store: Store | None, bankroll: float
 ) -> tuple[str, int]:
@@ -2111,12 +2143,7 @@ def _form_section(
         }
         if not due:
             return recentform.markdown([], earlier, before), 0
-        kept = store.own_expected(recentform.VERSION) if store is not None else {}
-        known = set(kept)
-        found = recentform.misses(run.context, snap.taken_at, kept)
-        if store is not None:
-            fresh = {game: value for game, value in kept.items() if game not in known}
-            store.record_own_expected(fresh, recentform.VERSION)
+        found = _recent_misses(run, snap.taken_at, store)
         owns: dict[str, Any] = {}
         for slug, view in due.items():
             own = ownmodel.from_view(view, liveplayers.points(run.context, view))
@@ -2138,6 +2165,61 @@ def _form_section(
         for call in calls:
             store.record_totals_b_call(call, recentform.RULE)
     return recentform.markdown(calls, earlier, before), sum(1 for c in calls if c.bet is not None)
+
+
+def _team_totals_section(
+    args: argparse.Namespace, run: _PlayerRun, result: Scan, snap: Any, store: Store | None, tz: Any
+) -> tuple[str, int]:
+    """The three models' rules on each side's points (``teamtotals``), beside the rules on
+    spreads and game totals, which they leave as they are: a report section, and new bets.
+
+    ``result`` is the own model's scan. The player model's rule records only with
+    ``--players``, as its other rules do.
+    """
+    from . import ownmodel, recentform, teamtotals
+    from .teamtotals import FORM, MODELS, OWN, PLAYERS
+
+    now = snap.taken_at
+    window = [g for g in result.games if g.start is not None and ownmodel.in_window(g.start, now)]
+    earlier = {
+        rule: store.totals_b_calls(rule) if store is not None else {} for rule in teamtotals.RULES
+    }
+    priced = {g.game.slug: g.own for g in window if g.own is not None}
+    readings: dict[Any, dict[str, Any]] = {OWN: priced, PLAYERS: priced, FORM: {}}
+    problems: dict[Any, str] = {}
+    models = MODELS if args.players else (OWN, FORM)
+    calls: list[Any] = []
+    if window and run.problem:
+        problems = {model: run.problem for model in models}
+    elif priced:
+        try:
+            found = _recent_misses(run, now, store)
+            why = set()
+            for slug, reading in priced.items():
+                own = recentform.corrected(reading.own, found, run.views[slug][1].game)
+                if isinstance(own, str):
+                    why.add(own)
+                elif reading.readable:
+                    readings[FORM][slug] = teamtotals.read_by(reading, own)
+            if why and not readings[FORM]:
+                problems[FORM] = "；".join(sorted(why))
+        except BlockedHost:
+            raise
+        except Exception as exc:  # noqa: BLE001 - the other models' records must still be made
+            problems[FORM] = f"{type(exc).__name__}: {exc}"
+        for model in models:
+            try:
+                calls += teamtotals.make_calls(
+                    model, window, readings[model], snap, earlier, bankroll=args.bankroll
+                )
+            except Exception as exc:  # noqa: BLE001 - the rest of the scan must still come out
+                problems[model] = f"{type(exc).__name__}: {exc}"
+    if store is not None:
+        for call in calls:
+            store.record_totals_b_call(call, call.rule)
+    listed = {slug for slug, _side in teamtotals.lines_of(snap.markets)}
+    section = teamtotals.markdown(window, readings, calls, earlier, listed, tz, problems=problems)
+    return section, sum(1 for call in calls if call.bet is not None)
 
 
 def _changes(
@@ -2344,6 +2426,9 @@ def _review(args: argparse.Namespace, out: TextIO) -> int:
         from . import recentform
 
         form_text = recentform.results_markdown(store, ZoneInfo(args.tz))
+        from . import teamtotals
+
+        team_totals_text = teamtotals.results_markdown(store, ZoneInfo(args.tz))
     print(review_markdown(result, tz=ZoneInfo(args.tz)), file=out)
     if calls:
         print("\n" + results_markdown(totals, len(calls), ZoneInfo(args.tz)), file=out)
@@ -2363,6 +2448,8 @@ def _review(args: argparse.Namespace, out: TextIO) -> int:
         print("\n" + own_text, file=out)
     if form_text is not None:
         print("\n" + form_text, file=out)
+    if team_totals_text is not None:
+        print("\n" + team_totals_text, file=out)
     return 0
 
 
