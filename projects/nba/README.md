@@ -264,7 +264,7 @@ ESPN 的伤病名单给每名球员三样东西：一个状态（Out、Day-To-Da
 
 **新闻士气**（`morale.py`）：每次例行扫描先读全联盟和 30 支球队的 ESPN 报道和长文（约每天 10 篇），让智谱 glm-5.3-flash（思考始终开、`reasoning_effort` 为 max，JSON 模式）按固定细则逐篇打分：只判断伤病以外的“软”影响，给出受影响球队接下来几场每场净胜分的加减（大多数是 0，大事约 ±1 到 2）。球队指数是最近 7 天的分数按每 3 天减半加起来，同一类只算最大的一篇。打分走 GLM Coding Plan 的接口（`https://open.bigmodel.cn/api/coding/paas/v4`，按套餐额度，不按 token 计费）。key 放在项目数据文件夹的 `glm_key` 文件里（例行扫描脚本从备份目录读它，设成 `NBAPOLY_GLM_API_KEY`；key 绝不能提交进仓库），也可以放在云环境的网络密钥里（网站 `open.bigmodel.cn`，Header `Authorization`，前缀 `Bearer`）；在自己电脑上跑时设环境变量 `NBAPOLY_GLM_API_KEY`。`NBAPOLY_GLM_BASE_URL` 可以换成按量付费的接口 `https://open.bigmodel.cn/api/paas/v4`。连不上或 key 不对时新闻照常收集，接通后再补打分。`--model claude-...` 仍可改用 Claude（要 `pip install -e ".[ai]"` 和 `NBAPOLY_ANTHROPIC_API_KEY`；云环境里不要用 `ANTHROPIC_API_KEY` 这个名字，Claude Code 自己会拿它计费）。也可以 `morale pending` 导出待打分的新闻、在别处打完分用 `morale import` 读回。
 
-**新闻加进让分**（`newsmargin.py`，2026-12-29 起，`scan --own --morale`）：另一条模拟盘规则 `own-spread-news`，公平的主队净胜分 = 自建模型的公平净胜分 +（主队指数 − 客队指数），再按它给每条让分线定价。加在往 Polymarket 收缩之后：先加进球员模型的话，新闻也只剩一成，等于没加。按全额加，因为手上没有数据说明该打几折；市场多半也看过同样的新闻，所以可能加多了。总分不动。和 `own-spread` 并排记，`own test` 的最后一节按登记的方法检验（2027-02-08 之前不算，免得提前看到新闻士气检验的结果）。
+**新闻加进让分**（`newsmargin.py`，2026-12-29 起，`scan --own --morale`）：另一条模拟盘规则 `own-spread-news`，公平的主队净胜分 = 自建模型的公平净胜分 +（主队指数 − 客队指数），再按它给每条让分线定价。加在往 Polymarket 收缩之后：先加进球员模型的话，新闻也只剩一成，等于没加。按全额加，因为手上没有数据说明该打几折；市场多半也看过同样的新闻，所以可能加多了。总分不动。和 `own-spread` 并排记，`own test` 的“自建模型让分加新闻影响”一节按登记的方法检验（2027-02-08 之前不算，免得提前看到新闻士气检验的结果）。
 
 ## 复盘和模拟盘
 

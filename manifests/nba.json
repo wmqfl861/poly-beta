@@ -12,7 +12,7 @@
   "src/nbapoly/availability.py": "a0273298372a55caa32365df918945ea4f871f01ef66b9369fa8fff764c40bdc",
   "src/nbapoly/backtest.py": "fd741023ad78cd7445b9fcee076b77766d0120fd4c7341c3e84768948a8b5282",
   "src/nbapoly/changes.py": "921556d2ed866ea4eef897d08fc1f0b8f096af08c2127fd90113b5128dbdfddc",
-  "src/nbapoly/cli.py": "3de968240ee49049aa777891526416db302658edd20572e9134a54d1ae9cb2d9",
+  "src/nbapoly/cli.py": "798e121151ebc0790f2247bdb077b7b0d0e1df9571438cf8cbf9099bf0742bb7",
   "src/nbapoly/combined.py": "e5380ca58937a556d2aa61d62dc2ada54f6fe82c0afddd88a52a200c35877a9e",
   "src/nbapoly/espn.py": "461342efc3e1814cb541c4682d020cb71dd5bdd4eca846e0b7ae4a9bd02dc284",
   "src/nbapoly/fees.py": "20f4ac82ac86565e3649cd5c3a4d9b9392b20afc814ba9104c59a7dd3e18a77c",

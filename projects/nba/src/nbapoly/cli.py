@@ -1906,12 +1906,13 @@ def _own(args: argparse.Namespace, out: TextIO, now: datetime) -> int:
         text += "\n\n" + ownmodel.split_markdown(inputs, first, last)
         from . import newsmargin, recentform
 
-        compared = recentform.comparison_markdown(store)
-        if compared is not None:
-            text += "\n\n" + compared
         with_news = newsmargin.check_markdown(store, now)
         if with_news is not None:
             text += "\n\n" + with_news
+        # Last: own-total-form.md registers its verdict as "the last section".
+        compared = recentform.comparison_markdown(store)
+        if compared is not None:
+            text += "\n\n" + compared
     print(text, file=out)
     return 0
 

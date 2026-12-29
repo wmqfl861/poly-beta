@@ -13,7 +13,7 @@ from test_morale import answer
 from test_ownmodel import stub_player_model
 
 import nbapoly.newsmargin as newsmargin
-from nbapoly import Store, morale
+from nbapoly import Store, morale, recentform
 from nbapoly.espn import NewsItem
 from nbapoly.morale import Scored, parse_answer
 from nbapoly.newsmargin import RULE, WEIGHT, pairs, with_news
@@ -235,6 +235,15 @@ def test_nothing_is_worked_out_before_the_news_test_is_judged(tmp_path, monkeypa
     assert status == 0 and "2027-02-08 之前不算" in text
     with pytest.raises(AssertionError, match="too early"):
         run_with(["own", "test", "--db", str(db)], now=FEBRUARY)
+
+
+def test_the_comparison_of_the_totals_stays_the_last_section(tmp_path, monkeypatch):
+    # own-total-form.md registers its verdict as the last section of `own test`.
+    db = tmp_path / "nbapoly.sqlite"
+    recorded(db, 0.4)
+    monkeypatch.setattr(recentform, "comparison_markdown", lambda store: "## last")
+    _, text = run_with(["own", "test", "--db", str(db)], now=FEBRUARY - timedelta(days=1))
+    assert "2027-02-08 之前不算" in text and text.rstrip().endswith("## last")
 
 
 def test_a_database_without_the_rule_says_nothing_of_it(tmp_path):
