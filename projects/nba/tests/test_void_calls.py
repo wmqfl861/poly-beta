@@ -71,6 +71,11 @@ def rows(path: Path, query: str) -> list[tuple]:
     return found
 
 
+def test_the_script_knows_every_rule_that_still_records():
+    recording = {rule: name for rule, (name, state, _) in ledger.RULES.items() if state == "在记"}
+    assert void_calls.NAMES == recording
+
+
 def test_the_games_not_started_move_whole_to_tables_of_their_own(tmp_path):
     path = archive(tmp_path / "nbapoly.sqlite")
     before = rows(

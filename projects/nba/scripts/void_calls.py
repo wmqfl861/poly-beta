@@ -6,8 +6,8 @@ On 2026-12-18 at 22:29 Beijing time (14:29 UTC) Ak asked for the paper bets reco
 so far to be void and for a new scan ("之前的模拟单作废，重新扫描一下，给我推荐和模拟单").
 Each rule records a game once, at the first scan from 36 to 1 hours before tip-off, so
 a new scan records nothing for a game recorded before. This moves every record of the
-rules still recording (own-spread, own-total, players-3pt and, since 2026-12-22,
-players-total-4pt, with or without a bet) of each game that has not started, and the
+rules still recording (:data:`NAMES`: own-spread, own-total, players-3pt and those added
+since, with or without a bet) of each game that has not started, and the
 player model's record of the game that goes with players-3pt (player_calls), into
 tables of their own, voided_totals_b_calls and voided_player_calls, with when and why.
 Nothing is deleted and no table or column is dropped or renamed: the scans, the ledger
@@ -35,6 +35,7 @@ NAMES = {
     "own-total": "自建模型·总分",
     "own-total-form": "自建模型·总分（加近期状态）",
     "own-spread-form": "自建模型·让分（新算法）",
+    "own-spread-news": "自建模型·让分（加新闻）",
     "players-3pt": "球员模型·让分",
     "players-total-4pt": "球员模型·总分",
     "own-team-total-away": "自建模型·单队大小分",
