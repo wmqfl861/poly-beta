@@ -264,7 +264,7 @@ def test_the_new_rule_records_beside_the_old_one(tmp_path, monkeypatch):
     section = text.split(form.HEADING, 1)[1].split("\n## ", 1)[0]
     assert "| 太阳 @ 火箭 | +9.5 | +9.6 | -4.0 | +7.5 | Suns +" in section
     assert section.count("| 不买 |") == 1  # the old rule, which sees no gap
-    assert "自建模型 1 笔；让分新算法 1 笔。" in text  # the old rules' total, and the new spread
+    assert "自建模型 1 笔；让分新算法 1 笔；" in text  # the old rules' total, and the new spread
     with Store(db) as store:
         (old,) = store.totals_b_calls(SPREAD_RULE).values()
         (new,) = store.totals_b_calls(form.RULE).values()

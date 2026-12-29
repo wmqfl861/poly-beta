@@ -70,7 +70,7 @@ def test_the_rule_records_beside_the_old_ones_and_changes_none_of_them(tmp_path,
     _, without = run_with([*argv, str(plain)], *scan_inputs())
     status, text = run_with([*argv, str(db), "--morale"], *scan_inputs())
     assert status == 0 and newsmargin.HEADING not in without
-    assert "；自建模型 1 笔；让分新算法 0 笔；自建模型加新闻 1 笔。" in text
+    assert "；自建模型 1 笔；让分新算法 0 笔；自建模型加新闻 1 笔；单队大小分 0 笔。" in text
 
     news = -1.7 * AGED
     with Store(plain) as store, Store(db) as other:

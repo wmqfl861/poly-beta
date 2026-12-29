@@ -35,6 +35,8 @@ from .report import STAND_IN_MARK, _slug_matchup, _table
 from .review import SettledBet, _Closing, _finals, _settle
 from .spreadform import RULE as FORM_SPREAD_RULE
 from .store import LoggedBet
+from .teamtotals import KIND as TEAM_TOTAL
+from .teamtotals import RULES as TEAM_RULES
 from .withplayers import SPREADS_RULE as SPREADS_PLAYERS_RULE
 from .withplayers import TOTALS_RULE as TOTALS_PLAYERS_RULE
 
@@ -44,6 +46,8 @@ WITHDRAWN_RULE = "withdrawn"
 FIRST_RULE = "first"
 STOPPED = "2026-12-08 停"
 #: Each rule's name, whether it still records, and the kind of line it bets; in this order.
+#: A model's team totals are kept under a rule for each side (``nbapoly.teamtotals``), which
+#: go by one name and are counted together.
 RULES: dict[str, tuple[str, str, str]] = {
     OWN_SPREAD_RULE: ("自建模型·让分", "在记", "spread"),
     OWN_TOTAL_RULE: ("自建模型·总分", "在记", "total"),
@@ -52,6 +56,7 @@ RULES: dict[str, tuple[str, str, str]] = {
     NEWS_SPREAD_RULE: ("自建模型·让分（加新闻）", "在记", "spread"),
     PLAYERS_RULE: ("球员模型·让分", "在记", "spread"),
     PLAYERS_TOTAL_RULE: ("球员模型·总分", "在记", "total"),
+    **{rule: (model.ledger, "在记", TEAM_TOTAL) for rule, model in TEAM_RULES.items()},
     TOTALS_RULE: ("总分新模型", STOPPED, "total"),
     TOTALS_PLAYERS_RULE: ("总分新模型＋球员模型", STOPPED, "total"),
     SPREADS_DK_RULE: ("让分跟 DraftKings", STOPPED, "spread"),
@@ -254,8 +259,8 @@ def markdown(found: Sequence[Line], now: datetime, tz: tzinfo) -> str:
         f"更新于 {now.astimezone(tz):%Y-%m-%d %H:%M}（{_zone(tz)}）。每次定时扫描之后按扫描数据库重写："
         "所有规则记下的每一笔模拟下注（2026-12-07 起扫描给的推荐都是模拟盘），按赛果（含加时）"
         "结算，并看买入成本比 Polymarket 的收盘价高还是低。回测没有证明哪条规则能赚钱，"
-        "这些都只是记录。每条规则每场比赛只记一次；没下注的记录（为什么没下）在同名的 CSV 里，"
-        "CSV 也有每一笔的全部数字，回测用它。",
+        "这些都只是记录。每条规则每场比赛只记一次（单队大小分是每队一次，一场两条）；"
+        "没下注的记录（为什么没下）在同名的 CSV 里，CSV 也有每一笔的全部数字，回测用它。",
         "",
         "## 按规则汇总",
         "",
@@ -266,10 +271,11 @@ def markdown(found: Sequence[Line], now: datetime, tz: tzinfo) -> str:
     ]  # fmt: skip
     rows = []
     rules = sorted({line.rule for line in found}, key=lambda rule: (_order(rule), rule))
-    for rule in rules:
-        mine = [line for line in found if line.rule == rule]
-        rows.append([_name(rule), _state(rule), *_totals(mine)])
-    if len(rules) > 1:
+    named = dict.fromkeys((_name(rule), _state(rule)) for rule in rules)
+    for name, state in named:
+        mine = [line for line in found if (_name(line.rule), _state(line.rule)) == (name, state)]
+        rows.append([name, state, *_totals(mine)])
+    if len(named) > 1:
         rows.append(["合计", "", *_totals(found)])
     if rows:
         out += _table(header, rows)

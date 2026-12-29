@@ -164,15 +164,19 @@ def markdown(
         return "\n".join([*out, f"这次没记：{problem}。"])
     if calls:
         out += [
-            "| 比赛 | Polymarket | 原来的算法 | 加上近期状态 | 公平值 | 模拟买入 | 金额（美元） |",
-            "|---|---|---|---|---|---|---|",
+            "| 比赛 | Polymarket | 原来的算法 | 加上近期状态 | 公平值 | 模拟买入 | 卖价 | 公平概率 | 金额（美元） |",
+            "|---|---|---|---|---|---|---|---|---|",
         ]
         for c in calls:
+            ask = chance = stake = "—"
+            if c.bet is not None:
+                ask, stake = f"{c.bet.quote.book.best_ask:.2f}", f"{c.bet.stake:.2f}"
+                chance = f"{c.bet.final_prob:.3f}"
             out.append(
                 f"| {_zh(c.game.away)} @ {_zh(c.game.home)} | {c.polymarket:.1f} "
                 f"| {before.get(c.game.slug, float('nan')):.1f} | {c.model:.1f} | {c.fair:.1f} "
                 f"| {c.bet.quote.label if c.bet is not None else c.note} "
-                f"| {'—' if c.bet is None else f'{c.bet.stake:.2f}'} |"
+                f"| {ask} | {chance} | {stake} |"
             )
     else:
         out.append("这次没有新记录的比赛。")
