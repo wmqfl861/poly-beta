@@ -5,6 +5,9 @@ does to a team's morale, and agreed to try it as a record only: every day the
 news of all 30 teams is read and scored, nothing is bet on it, and after some
 weeks a test registered in advance (``docs/preregistration/news-morale.md``)
 says whether the scores foresee where the line goes or how the games end.
+Since 2026-12-29 one paper rule has the scores in its margin, without waiting
+for that test (:mod:`nbapoly.newsmargin`); the scoring, the records and the
+test here are as they were.
 
 * **What is read** (:func:`collect`): ESPN's news feed for the league and for
   each of the 30 teams, its reporting ("HeadlineNews") and its stories
@@ -738,6 +741,12 @@ class MoraleCall:
 FRESH = timedelta(hours=3)
 
 
+def whole(now: datetime, waiting_articles: int, collected_at: datetime | None) -> bool:
+    """Whether the indexes at ``now`` have all the news in them: it was last read
+    (``collected_at``) within :data:`FRESH`, and no article waits to be scored."""
+    return not waiting_articles and collected_at is not None and now - collected_at <= FRESH
+
+
 def make_calls(
     games: Iterable[Any],
     articles: Sequence[ScoredArticle],
@@ -755,7 +764,7 @@ def make_calls(
     (``collected_at``) more than :data:`FRESH` before. Returns the calls and
     how many games in the window wait for a later scan.
     """
-    stale = collected_at is None or now - collected_at > FRESH
+    ready = whole(now, waiting_articles, collected_at)
     done = set(called)
     calls: list[MoraleCall] = []
     waiting = 0
@@ -763,7 +772,7 @@ def make_calls(
         slug = scanned.game.slug
         if slug in done or scanned.start is None or not in_window(scanned.start, now):
             continue
-        if stale or waiting_articles or scanned.model is None or scanned.margin_gap is None:
+        if not ready or scanned.model is None or scanned.margin_gap is None:
             waiting += 1
             continue
         if scanned.line is not None and scanned.line.home_spread is not None:
@@ -809,7 +818,8 @@ def markdown(
     """The scan report's section: each team's index for the games in the window, and the calls."""
     out = [HEADING, ""]
     out.append(
-        "**只记录，不是下注建议，也不进任何模型。** AI 读每支球队的新闻（ESPN 的报道和长文），"
+        "**只记录，不是下注建议。** 除了“自建模型加新闻影响”那条只记模拟盘的规则，不进任何模型。"
+        "AI 读每支球队的新闻（ESPN 的报道和长文），"
         "只判断伤病以外的“软”影响（换帅、交易传闻、更衣室矛盾、球员不满等），给出每场比赛的净胜分加减；"
         f"一支球队的指数是最近 {WINDOW.days} 天的新闻按每 {HALF_LIFE.days} 天减半加起来，"
         f"同一类只算最大的一条，最多 ±{CAP:.0f} 分。打分模型：{scorer}。"

@@ -26,6 +26,7 @@ from typing import Any
 from .livespreads import RULE as SPREADS_DK_RULE
 from .liveplayers import RULE as PLAYERS_RULE
 from .livetotals import RULE as TOTALS_RULE
+from .newsmargin import RULE as NEWS_SPREAD_RULE
 from .ownmodel import SPREAD_RULE as OWN_SPREAD_RULE
 from .ownmodel import TOTAL_RULE as OWN_TOTAL_RULE
 from .playertotals import RULE as PLAYERS_TOTAL_RULE
@@ -48,6 +49,7 @@ RULES: dict[str, tuple[str, str, str]] = {
     OWN_TOTAL_RULE: ("自建模型·总分", "在记", "total"),
     FORM_TOTAL_RULE: ("自建模型·总分（加近期状态）", "在记", "total"),
     FORM_SPREAD_RULE: ("自建模型·让分（新算法）", "在记", "spread"),
+    NEWS_SPREAD_RULE: ("自建模型·让分（加新闻）", "在记", "spread"),
     PLAYERS_RULE: ("球员模型·让分", "在记", "spread"),
     PLAYERS_TOTAL_RULE: ("球员模型·总分", "在记", "total"),
     TOTALS_RULE: ("总分新模型", STOPPED, "total"),

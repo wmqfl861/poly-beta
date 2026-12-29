@@ -15,7 +15,9 @@
 # Polymarket; docs/preregistration/players.md; since 2026-12-22 also on game totals,
 # when it is 4 points away; docs/preregistration/players-total.md) and the AI's
 # reading of the news
-# (scan --morale; docs/preregistration/news-morale.md), and with the player model
+# (scan --morale; docs/preregistration/news-morale.md; with scan --own also added to the
+# own model's spreads, as a paper rule of its own since 2026-12-29:
+# docs/preregistration/own-spread-news.md), and with the player model
 # each of the three earlier rules runs a second time beside the original, its lines
 # first moved part of the way to the model's (scan --with-players, recorded under
 # rules of their own; docs/preregistration/with-players.md). The first scan with it
