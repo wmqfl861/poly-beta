@@ -20,9 +20,10 @@ shows one recommendation per game and kind of line:
   recommendation: moved toward the market it did not leave the 1% edge.
 
 Since 2026-12-29 the team totals (``nbapoly.teamtotals``) come after them in a part of
-their own, the same way: a side's recommendation is our own model's bet on it, marked with
-which of the other two models, the new algorithm and the player model, bought the same side
-of it; one that only those bought is listed after.
+their own. Ak asked for recommendations from each of the three models there ("自建模型，球员
+模型，和新算法，都要加上比赛两队的单队大小分的模型，并给推荐"), so a side any of them bought
+is one: with the line, ask and stake of the first that did in the order own model, new
+algorithm, player model, and marked with which of them bought it.
 
 Nothing here is recorded, and the stakes are not added up: a game's spread, or its
 total, is one bet, whichever rules picked it, and team totals in the direction of the
@@ -42,8 +43,9 @@ from .ownmodel import RULES as OWN_RULES
 from .ownmodel import TOTAL_RULE, W_MARGIN, W_TOTAL
 from .playertotals import RULE as PLAYERS_TOTAL_RULE
 from .playertotals import THRESHOLD as TOTAL_THRESHOLD
+from .recentform import RULE as FORM_TOTAL_RULE
 from .report import _slug_matchup, _table
-from .teamtotals import MODELS, OWN, SIDES, Model
+from .teamtotals import FORM, MODELS, PLAYERS, SIDES, Model
 from .teamtotals import RULES as TEAM_RULES
 
 HEADING = "## 综合推荐（两个模型合成一份，只记录，不建议下注）"
@@ -51,6 +53,13 @@ SIDES_HEADING = "### 单队大小分（三个模型合成一份）"
 
 #: The player model's rule on each kind of line, beside our own model's.
 PLAYER_RULES = {"spread": PLAYERS_RULE, "total": PLAYERS_TOTAL_RULE}
+
+#: The rules on game totals, and what their bets are called beside a team total's.
+TOTAL_RULES = {
+    TOTAL_RULE: "自建模型",
+    FORM_TOTAL_RULE: "总分新算法",
+    PLAYERS_TOTAL_RULE: "球员模型",
+}
 
 _KIND_ZH = {"spread": "让分", "total": "总分"}
 
@@ -205,20 +214,21 @@ def markdown(picks: list[Pick], alone: list[Mapping[str, Any]], tz: tzinfo) -> s
 
 @dataclass(frozen=True)
 class SidePick:
-    """One recommendation on a side's points: the own model's bet on one of its team totals."""
+    """One recommendation on a side's points: the bet of the first model that made one."""
 
     game: str
     start: datetime
     side: str  # "home" or "away"
+    by: Model  # whose bet it is
     label: str
     ask: float
     fair: float
     stake: float
     polymarket: float  # the side's points by Polymarket's main lines when recorded
-    model: float  # by our own model before moving it, which is the player model's
+    model: float  # by the model whose bet it is, before moving it toward them
     others: Mapping[Model, Mapping[str, Any] | None]  # the other models' records of the side
-    twin: str | None = None  # the own model's bet in this direction on the game's total, or on
-    # the other side's points when there is none on the total: the same opinion
+    twin: str | None = None  # a bet in this direction on the game's total, or on the other
+    # side's points when there is none on the total: the same opinion
 
 
 def _direction(label: str) -> str:
@@ -230,128 +240,121 @@ def merge_sides(
     calls: Mapping[str, Mapping[str, Mapping[str, Any]]],
     games: Iterable[str],
     recorded: str | None = None,
-) -> tuple[list[SidePick], list[tuple[Model, Mapping[str, Any]]]]:
-    """The recommendations on the sides' points of ``games``, and the bets that are not one.
+) -> list[SidePick]:
+    """The recommendations on the sides' points of ``games``.
 
-    As :func:`merge`: ``calls`` gives each rule's records by game, the own model's on game
-    totals among them, and with ``recorded`` only the bets recorded then are given.
+    As :func:`merge`: ``calls`` gives each rule's records by game, those on game totals
+    among them, and with ``recorded`` only the bets recorded then are given.
     """
     picks: list[SidePick] = []
-    alone: list[tuple[Model, Mapping[str, Any]]] = []
     for game in games:
-        whole = calls.get(TOTAL_RULE, {}).get(game)
+        rows = {
+            side: {model: calls.get(model.rule_of(side), {}).get(game) for model in MODELS}
+            for side in SIDES
+        }
+        first = {
+            side: next((model for model in MODELS if _bet(found[model])), None)
+            for side, found in rows.items()
+        }
+        totals = [
+            f"{row['label']}（{name}）"
+            for rule, name in TOTAL_RULES.items()
+            if _bet(row := calls.get(rule, {}).get(game))
+        ]
         for side, facing in zip(SIDES, reversed(SIDES)):
-            rows = {model: calls.get(model.rule_of(side), {}).get(game) for model in MODELS}
-            row = rows.pop(OWN)
-            if not _bet(row):
-                alone += [
-                    (model, other)
-                    for model, other in rows.items()
-                    if _bet(other) and recorded in (None, other["taken_at"])
-                ]
+            by, other = first[side], first[facing]
+            if by is None:
                 continue
-            if recorded is not None and row["taken_at"] != recorded:
+            row = rows[side][by]
+            assert row is not None
+            if recorded not in (None, row["taken_at"]):
                 continue
-            alike = [
-                bet["label"]
-                for bet in (whole, calls.get(OWN.rule_of(facing), {}).get(game))
-                if _bet(bet) and _direction(bet["label"]) == _direction(row["label"])
-            ]
+            alike = [*totals, *([rows[facing][other]["label"]] if other is not None else [])]
+            same = [bet for bet in alike if _direction(bet) == _direction(row["label"])]
             picks.append(
                 SidePick(
                     game,
                     _start(row),
                     side,
+                    by,
                     row["label"],
                     row["best_ask"],
                     row["fair"],
                     row["stake"],
                     row["polymarket"],
                     row["model"],
-                    rows,
-                    alike[0] if alike else None,
+                    {model: found for model, found in rows[side].items() if model is not by},
+                    same[0] if same else None,
                 )
             )
     picks.sort(key=lambda p: (p.start, p.game, SIDES.index(p.side)))
-    alone.sort(key=lambda pair: (pair[1]["start"], pair[1]["game"], pair[1]["label"]))
-    return picks, alone
+    return picks
 
 
 def _why_side(pick: SidePick) -> str:
     """Which models bought a side, and their numbers."""
-    agree, rest = [], []
+    bought, rest = [pick.by], []
     for model, row in pick.others.items():
         if row is None:
             rest.append(f"{model.name}没记")
         elif not _bet(row):
             rest.append(f"{model.name}没下（{row['note']}）")
         elif _direction(row["label"]) == _direction(pick.label):
-            agree.append(model.name)
+            bought.append(model)
             if row["label"] != pick.label:
                 rest.append(f"{model.name}买的是 {row['label']}")
         else:
             rest.append(f"{model.name}相反，买了 {row['label']}")
-    if len(agree) == len(pick.others):
-        head = "三个模型一致"
-    elif agree:
-        head = f"自建模型和{agree[0]}一致"
-    else:
-        head = "只有自建模型"
-    text = "，".join([head, *rest])
-    text += f"；球员模型算这队 {pick.model:.1f} 分，Polymarket 算 {pick.polymarket:.1f} 分"
+    names = "、".join(model.name for model in MODELS if model in bought)
+    text = "，".join([f"{names}都买" if len(bought) > 1 else f"只有{names}买", *rest])
+    # The own model's points before moving them are the player model's.
+    who = pick.by.name if pick.by is FORM else PLAYERS.name
+    text += f"；{who}算这队 {pick.model:.1f} 分，Polymarket 算 {pick.polymarket:.1f} 分"
     if pick.twin is not None:
-        text += f"；和推荐的 {pick.twin} 是同一个判断，只选一笔"
+        gap = "" if pick.twin.endswith("）") else " "
+        text += f"；和 {pick.twin}{gap}是同一个判断，只选一笔"
     return text
 
 
-def sides_markdown(
-    picks: list[SidePick], alone: list[tuple[Model, Mapping[str, Any]]], tz: tzinfo
-) -> str:
+def sides_markdown(picks: list[SidePick], tz: tzinfo) -> str:
     """The section's part on team totals."""
     lines = [
         SIDES_HEADING,
         "",
-        "每队最多一条推荐，按自建模型挑的线和金额；新算法和球员模型是不是也在同一边下注，写在最后一栏。"
-        "三个模型用的是同一组净胜分和总分，一致只说明差得多，不是多一份证据。"
+        "自建模型、新算法、球员模型里有一个在这队下注，就是一条推荐，每队最多一条，最后一栏写明是哪几个模型。"
+        "线、公平概率和金额依次取自建模型、新算法、球员模型里第一个下注的；球员模型不往 Polymarket 收缩，"
+        "只有它买的，公平概率和金额都偏大。三个模型的数大半是同一组，都买只说明差得多，不是多一份证据。"
         "同一场的全场大小分和两队的单队大小分，方向一样的是同一个判断，要跟只选一笔，金额不相加。",
         "",
     ]
-    if picks:
-        lines += [f"这次新记录的球队里有 {len(picks)} 条推荐：", ""]
-        rows = [
-            [
-                _slug_matchup(p.game),
-                f"{p.start.astimezone(tz):%m-%d %H:%M}",
-                _slug_matchup(p.game).split(" @ ")[SIDES.index(p.side)],
-                p.label,
-                f"{p.ask:.2f}",
-                f"{p.fair:.1%}",
-                f"{p.stake:.2f}",
-                _why_side(p),
-            ]
-            for p in picks
+    if not picks:
+        return "\n".join([*lines, "这次新记录的球队里没有推荐。"])
+    lines += [f"这次新记录的球队里有 {len(picks)} 条推荐：", ""]
+    rows = [
+        [
+            _slug_matchup(p.game),
+            f"{p.start.astimezone(tz):%m-%d %H:%M}",
+            _slug_matchup(p.game).split(" @ ")[SIDES.index(p.side)],
+            p.label,
+            f"{p.ask:.2f}",
+            f"{p.fair:.1%}",
+            f"{p.stake:.2f}",
+            _why_side(p),
         ]
-        lines += _table(
-            ["比赛", "开赛", "球队", "推荐", "卖价", "公平概率", "金额（美元）", "三个模型"], rows
+        for p in picks
+    ]
+    return "\n".join(
+        lines
+        + _table(
+            ["比赛", "开赛", "球队", "推荐", "卖价", "公平概率", "金额（美元）", "哪个模型"], rows
         )
-    else:
-        lines.append("这次新记录的球队里没有推荐。")
-    if alone:
-        listed = "；".join(
-            f"{_slug_matchup(row['game'])} {row['label']}（{model.name}，卖价 {row['best_ask']:.2f}）"
-            for model, row in alone
-        )
-        lines += [
-            "",
-            f"自建模型没下、只有新算法或球员模型看好的，不算推荐（各自的模拟盘照记）：{listed}。",
-        ]
-    return "\n".join(lines)
+    )
 
 
 def section(store: Any, taken_at: datetime, tz: tzinfo) -> str | None:
     """The section for the games this scan recorded, or None when it recorded none."""
     rules = (*OWN_RULES.values(), *PLAYER_RULES.values())
-    calls = {rule: store.totals_b_calls(rule) for rule in (*rules, *TEAM_RULES)}
+    calls = {rule: store.totals_b_calls(rule) for rule in {*rules, *TOTAL_RULES, *TEAM_RULES}}
     stamp = taken_at.astimezone(timezone.utc).isoformat(timespec="seconds")
 
     def recorded(among: Iterable[str]) -> list[str]:
@@ -366,7 +369,7 @@ def section(store: Any, taken_at: datetime, tz: tzinfo) -> str | None:
     else:
         text = f"{HEADING}\n\n**只记录，不是下注建议。** 这次没有新记录让分和总分，只新记录了单队大小分。"
     if on_sides:
-        text += "\n\n" + sides_markdown(*merge_sides(calls, on_sides, stamp), tz)
+        text += "\n\n" + sides_markdown(merge_sides(calls, on_sides, stamp), tz)
     return text
 
 

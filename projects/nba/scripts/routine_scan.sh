@@ -163,7 +163,7 @@ fi
 # (docs/preregistration/own-total-form.md), on spreads since 2026-12-29
 # (docs/preregistration/own-spread-form.md).
 # Since 2026-12-29 three models also record each side's points against Polymarket's team
-# totals: our own, the same with the recent-form correction, and the player model
+# totals: our own, the two new algorithms together, and the player model
 # (docs/preregistration/team-totals.md). Those are listed on the day of the game only,
 # about 13:07 UTC, so a scan before that says "还没挂出" and leaves them to a later one.
 report="$reports/$stamp-scan.md"

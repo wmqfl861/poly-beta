@@ -11,8 +11,9 @@ from ladder import ladder
 from test_cli import NOW, rockets_win_by, run_with, scan_inputs
 from test_combined import row
 from test_ownmodel import OVERTIME, PM_MARGIN, pm_total
-from test_recentform import filler, stub
+from test_recentform import filler
 from test_scan import ANCHOR, GAME, SPREADS, T0, TIP, TOTALS, snapshot_of
+from test_spreadform import stub as stub_new_margin
 
 from nbapoly import (
     Level,
@@ -26,8 +27,9 @@ from nbapoly import (
     teamtotals,
 )
 from nbapoly import recentform as form
+from nbapoly import spreadform
 from nbapoly.ownmodel import SPREAD_RULE, TOTAL_RULE, W_MARGIN, W_TOTAL, Own, scan_own
-from nbapoly.teamtotals import FORM, MODELS, OWN, PLAYERS, RULES, make_calls, points, read_by
+from nbapoly.teamtotals import FORM, MODELS, OWN, PLAYERS, RULES, by_new, make_calls, points
 
 BEIJING = ZoneInfo("Asia/Shanghai")
 SIMULATIONS = 100_000
@@ -50,12 +52,13 @@ def game_scan(margin_gap=0.0, total_gap=0.0, *, team_totals=TEAM_TOTALS, **optio
     return snap, scan_own(snap, {GAME: own}, 1000.0, simulations=SIMULATIONS)
 
 
-def calls_of(model, snap, result, *, shift=0.0, called=None, now=T0):
-    """A model's calls by side; ``shift`` is the new algorithm's correction of the total."""
+def calls_of(model, snap, result, *, shift=0.0, turn=0.0, called=None, now=T0):
+    """A model's calls by side. ``shift`` is how many more points of total the new algorithms
+    give than our own model, ``turn`` how many more of home margin."""
     (game,) = result.games
     reading = game.own
     if model is FORM:
-        reading = read_by(reading, replace(reading.own, total=reading.own.total + shift))
+        reading = by_new(reading, reading.own.total + shift, reading.own.margin + turn)
     found = make_calls(
         model, result.games, {GAME: reading}, replace(snap, taken_at=now), called or {},
         bankroll=1000.0, simulations=SIMULATIONS,
@@ -105,16 +108,29 @@ def test_the_own_models_line_is_the_best_of_the_scans_own_prices():
     assert quiet.bet is None and quiet.note.startswith("Suns ") and "高于最高买入价" in quiet.note
 
 
-def test_the_new_algorithm_shares_its_correction_between_the_two_sides():
+def test_the_new_algorithms_move_the_total_and_the_margin_as_in_their_own_rules():
     snap, result = game_scan(0.0, 4.0)
     plain, new = calls_of(OWN, snap, result), calls_of(FORM, snap, result, shift=5.0)
     for side in ("home", "away"):
         assert new[side].polymarket == pytest.approx(plain[side].polymarket)
         assert new[side].model - plain[side].model == pytest.approx(2.5)
-        assert new[side].fair - plain[side].fair == pytest.approx(W_TOTAL * 2.5)
+        assert new[side].fair - plain[side].fair == pytest.approx(W_TOTAL * 2.5, abs=0.01)
     # Nine points of total above Polymarket, against four: only now is an over worth its cost.
     assert plain["home"].bet is None and new["home"].bet.quote.label.startswith("Rockets 大 ")
     assert new["home"].rule == "own-team-total-form-home"
+    # Six more of margin: three for the one side, three off the other, 15% of them kept.
+    turned = calls_of(FORM, snap, result, turn=6.0)
+    for side, sign in (("home", 1), ("away", -1)):
+        assert turned[side].model - plain[side].model == pytest.approx(3.0 * sign)
+        assert turned[side].fair - plain[side].fair == pytest.approx(
+            spreadform.SHARE * 3.0 * sign, abs=0.02
+        )
+    # Together what own-total-form and own-spread-form make of the game, halved.
+    reading = by_new(result.games[0].own, 230.0, 4.0)
+    moved = spreadform.with_margin(result.games[0].own, 4.0)
+    assert reading.fair_margin == pytest.approx(moved.fair_margin)
+    assert reading.polymarket_total == pytest.approx(result.games[0].own.polymarket_total)
+    assert reading.own.total == 230.0 and reading.own.margin == 4.0
 
 
 def test_the_player_model_bets_its_own_points_from_three_points_on():
@@ -192,10 +208,17 @@ def with_team_totals():
     return FakeSource([*source.markets, *markets], {**source.available, **books}), espn
 
 
+def stub(monkeypatch, found, margin=9.6):
+    """Our model: 14 more points than Polymarket, and the Rockets by 9.6 like it. The new
+    algorithms correct its total by the misses ``found`` and have the Rockets by ``margin``."""
+    stub_new_margin(monkeypatch, margin)
+    monkeypatch.setattr(form, "misses", lambda *_: found)
+
+
 def test_a_scan_records_the_three_models_and_shows_them(tmp_path, monkeypatch):
     db = tmp_path / "nbapoly.sqlite"
-    # Our model has 14 more points than Polymarket; the league, lately, 9 fewer than it.
-    stub(monkeypatch, filler(points=-9.0))
+    # The league has scored 9 points a game fewer than the model expected, lately.
+    stub(monkeypatch, filler(points=-9.0), margin=5.6)
     monkeypatch.setattr("nbapoly.cli._players_section", lambda *a, **k: ("## 球员模型\n\n—", 0))
     source, espn = with_team_totals()
     argv = ["scan", "--db", str(db), "--own", "--players", "--tz", "Asia/Shanghai"]
@@ -206,13 +229,16 @@ def test_a_scan_records_the_three_models_and_shows_them(tmp_path, monkeypatch):
         (total,) = store.totals_b_calls(TOTAL_RULE).values()
         (spread,) = store.totals_b_calls(SPREAD_RULE).values()
         (corrected,) = store.totals_b_calls(form.RULE).values()
+        (turned,) = store.totals_b_calls(spreadform.RULE).values()
     assert all(kept.values())
     home, away = kept["own-team-total-home"], kept["own-team-total-away"]
     assert home["model"] + away["model"] == pytest.approx(total["model"])
     assert home["model"] - away["model"] == pytest.approx(spread["model"])
     assert home["polymarket"] + away["polymarket"] == pytest.approx(total["polymarket"])
-    new = [kept[FORM.rule_of(side)]["model"] for side in ("home", "away")]
-    assert sum(new) == pytest.approx(corrected["model"])
+    # The new algorithm's sides are the total and the margin its own two rules record.
+    one, other = (kept[FORM.rule_of(side)]["model"] for side in ("home", "away"))
+    assert one + other == pytest.approx(corrected["model"])
+    assert one - other == pytest.approx(turned["model"]) == pytest.approx(5.6)
     bets = [call for call in kept.values() if call["token_id"]]
     assert f"单队大小分 {len(bets)} 笔。全部只记录" in text.split("\n")[2] and len(bets) >= 4
 
@@ -231,8 +257,8 @@ def test_a_scan_records_the_three_models_and_shows_them(tmp_path, monkeypatch):
     picks = text.split(combined.HEADING, 1)[1].split("\n## ", 1)[0]
     assert picks.index("| 太阳 @ 火箭 |") < picks.index(combined.SIDES_HEADING)
     part = picks.split(combined.SIDES_HEADING, 1)[1]
-    assert f"| 火箭 | {home['label']} |" in part and "三个模型一致" in part
-    assert f"和推荐的 {total['label']} 是同一个判断，只选一笔" in part
+    assert f"| 火箭 | {home['label']} |" in part and "自建模型、新算法、球员模型都买" in part
+    assert f"和 {total['label']}（自建模型）是同一个判断，只选一笔" in part
 
     # The next scan records nothing new, and shows the sides' points all the same.
     _, later = run_with(argv, source, espn, now=NOW + timedelta(hours=3))
@@ -318,12 +344,27 @@ def test_without_the_player_model_or_a_correction_the_others_still_record(tmp_pa
     def broken(*_args, **_options):
         raise ValueError("boom")
 
+    # No new margin: the new algorithm waits, the other two do not.
+    stub(monkeypatch, filler())
+    with monkeypatch.context() as patched:
+        patched.setattr(spreadform, "fitted", broken)
+        patched.setattr("nbapoly.cli._players_section", lambda *a, **k: ("## 球员模型\n\n—", 0))
+        argv = ["scan", "--db", str(tmp_path / "c.sqlite"), "--own", "--players"]
+        status, text = run_with(argv, *with_team_totals())
+    assert status == 0
+    section = text.split(teamtotals.HEADING, 1)[1].split("\n## ", 1)[0]
+    assert "新算法这次没记：ValueError: boom。" in section and "球员模型这次没记" not in section
+    with Store(tmp_path / "c.sqlite") as store:
+        kept = set(store.totals_b_rules()) & set(RULES)
+    assert kept == {model.rule_of(side) for model in (OWN, PLAYERS) for side in ("home", "away")}
+
     monkeypatch.setattr("nbapoly.teamtotals.make_calls", broken)
     status, text = run_with(
         ["scan", "--db", str(tmp_path / "b.sqlite"), "--own"], *with_team_totals()
     )
-    assert status == 0 and "自建模型、新算法这次没记：ValueError: boom。" not in text
-    assert "自建模型这次没记：ValueError: boom。" in text and "自建模型 1 笔" in text
+    assert status == 0 and "自建模型、新算法这次没记：ValueError: boom。" in text
+    # The rules on spreads and game totals recorded all the same.
+    assert "自建模型 2 笔；让分新算法 0 笔；单队大小分 0 笔。" in text
 
 
 def test_a_scan_the_player_model_fails_says_so_once(tmp_path, monkeypatch):
@@ -350,80 +391,85 @@ def side_calls(**labels):
     }
 
 
-def test_a_side_is_one_recommendation_marked_with_the_models_that_agree():
+def test_a_side_is_one_recommendation_marked_with_the_models_that_bought_it():
     calls = side_calls(
         own_team_total_home="Rockets 大 115.5",
         own_team_total_form_home="Rockets 大 117.5",
         players_team_total_3pt_home="Rockets 大 115.5",
     )
-    (pick,), alone = combined.merge_sides(calls, [GAME])
-    assert (pick.side, pick.label, pick.stake, alone) == ("home", "Rockets 大 115.5", 2.4, [])
-    text = combined.sides_markdown([pick], alone, BEIJING)
+    (pick,) = combined.merge_sides(calls, [GAME])
+    assert (pick.side, pick.by, pick.label, pick.stake) == ("home", OWN, "Rockets 大 115.5", 2.4)
+    text = combined.sides_markdown([pick], BEIJING)
     assert "| 太阳 @ 火箭 | 12-19 09:00 | 火箭 | Rockets 大 115.5 | 0.45 | 50.0% | 2.40 |" in text
     assert (
-        "三个模型一致，新算法买的是 Rockets 大 117.5；"
+        "自建模型、新算法、球员模型都买，新算法买的是 Rockets 大 117.5；"
         "球员模型算这队 119.5 分，Polymarket 算 116.0 分" in text
     )
     assert "同一个判断，只选一笔" not in text.split("| 太阳 @ 火箭 |")[1]
 
-    calls = {
-        **side_calls(
-            own_team_total_away="Suns 小 105.5",
-            own_team_total_form_away="Suns 大 105.5",
-            players_team_total_3pt_away=None,
-        ),
-        TOTAL_RULE: {GAME: row(GAME, "全场小 221.5")},
-    }
-    (pick,), _ = combined.merge_sides(calls, [GAME])
-    text = combined.sides_markdown([pick], [], BEIJING)
-    assert "只有自建模型，新算法相反，买了 Suns 大 105.5，球员模型没下（" in text
-    assert "和推荐的 全场小 221.5 是同一个判断，只选一笔" in text
-    calls[TOTAL_RULE] = {GAME: row(GAME, "全场大 221.5")}
-    ((pick,), _) = combined.merge_sides(calls, [GAME])
-    assert pick.twin is None
+    calls = side_calls(
+        own_team_total_away="Suns 小 105.5",
+        own_team_total_form_away="Suns 大 105.5",
+        players_team_total_3pt_away=None,
+    )
+    (pick,) = combined.merge_sides(calls, [GAME])
+    text = combined.sides_markdown([pick], BEIJING)
+    assert "只有自建模型买，新算法相反，买了 Suns 大 105.5，球员模型没下（" in text
 
     calls = side_calls(
         own_team_total_home="Rockets 大 115.5", players_team_total_3pt_home="Rockets 大 115.5"
     )
-    (pick,), _ = combined.merge_sides(calls, [GAME])
-    text = combined.sides_markdown([pick], [], BEIJING)
-    assert "自建模型和球员模型一致，新算法没记；" in text
+    text = combined.sides_markdown(combined.merge_sides(calls, [GAME]), BEIJING)
+    assert "自建模型、球员模型都买，新算法没记；" in text
+    assert "这次新记录的球队里没有推荐。" in combined.sides_markdown([], BEIJING)
 
 
-def test_both_sides_in_one_direction_are_one_opinion_without_the_games_total_too():
-    calls = side_calls(own_team_total_home="Rockets 大 115.5", own_team_total_away="Suns 大 105.5")
-    picks, _ = combined.merge_sides(calls, [GAME])
-    assert [(p.label, p.twin) for p in picks] == [
-        ("Suns 大 105.5", "Rockets 大 115.5"),
-        ("Rockets 大 115.5", "Suns 大 105.5"),
-    ]
-    text = combined.sides_markdown(picks, [], BEIJING)
-    assert "和推荐的 Rockets 大 115.5 是同一个判断，只选一笔" in text
-    # One over and one under are the margin's, not one opinion on the points.
-    calls = side_calls(own_team_total_home="Rockets 大 115.5", own_team_total_away="Suns 小 105.5")
-    assert [p.twin for p in combined.merge_sides(calls, [GAME])[0]] == [None, None]
-    # A game total bought in that direction is the one named.
-    calls = side_calls(own_team_total_home="Rockets 大 115.5", own_team_total_away="Suns 大 105.5")
-    calls[TOTAL_RULE] = {GAME: row(GAME, "全场大 221.5")}
-    assert {p.twin for p in combined.merge_sides(calls, [GAME])[0]} == {"全场大 221.5"}
-
-
-def test_a_side_only_the_others_bought_is_listed_after():
+def test_a_side_only_the_others_bought_is_theirs():
+    """Ak asked for the recommendations of all three."""
     calls = side_calls(
         own_team_total_home=None,
         own_team_total_form_home="Rockets 大 115.5",
         players_team_total_3pt_home="Rockets 大 113.5",
+        players_team_total_3pt_away="Suns 小 105.5",
     )
-    picks, alone = combined.merge_sides(calls, [GAME])
-    assert picks == [] and [model for model, _ in alone] == [PLAYERS, FORM]
-    text = combined.sides_markdown(picks, alone, BEIJING)
-    assert "这次新记录的球队里没有推荐。" in text
-    assert (
-        "不算推荐（各自的模拟盘照记）：太阳 @ 火箭 Rockets 大 113.5（球员模型，卖价 0.45）；"
-        "太阳 @ 火箭 Rockets 大 115.5（新算法，卖价 0.45）。" in text
-    )
+    away, home = combined.merge_sides(calls, [GAME])
+    assert (away.by, away.label, home.by, home.label) == (
+        PLAYERS, "Suns 小 105.5", FORM, "Rockets 大 115.5",
+    )  # fmt: skip
+    text = combined.sides_markdown([away, home], BEIJING)
+    assert "这次新记录的球队里有 2 条推荐" in text
+    assert "只有球员模型买，自建模型没记，新算法没记；球员模型算这队" in text
+    assert "新算法、球员模型都买，自建模型没下（" in text
+    assert "球员模型买的是 Rockets 大 113.5；新算法算这队 119.5 分" in text
     # Recorded at another scan: not shown again.
-    assert combined.merge_sides(calls, [GAME], "2026-12-18T16:38:13+00:00") == ([], [])
+    assert combined.merge_sides(calls, [GAME], "2026-12-18T16:38:13+00:00") == []
+    # A model recorded later adds nothing to a pick that was given, unless it goes first.
+    late = "2026-12-20T18:20:00+00:00"
+    calls = side_calls(own_team_total_home="Rockets 大 115.5")
+    calls[FORM.rule_of("home")] = {GAME: {**row(GAME, "Rockets 大 115.5"), "taken_at": late}}
+    assert combined.merge_sides(calls, [GAME], late) == []
+
+
+def test_bets_on_one_games_points_in_one_direction_are_one_opinion():
+    def twins(home, away, **totals):
+        calls = side_calls(own_team_total_home=home, players_team_total_3pt_away=away)
+        rules = {"own": TOTAL_RULE, "new": form.RULE, "players": playertotals.RULE}
+        for name, label in totals.items():
+            calls[rules[name]] = {GAME: row(GAME, label)}
+        return [pick.twin for pick in combined.merge_sides(calls, [GAME])]
+
+    over, under = "全场大 221.5", "全场小 221.5"
+    # The game's total first, by whichever model; the other side without one.
+    assert twins("Rockets 大 115.5", None, own=over) == [f"{over}（自建模型）"]
+    assert twins("Rockets 大 115.5", None, own=under) == [None]
+    assert twins("Rockets 大 115.5", None, own=under, new=over) == [f"{over}（总分新算法）"]
+    assert twins("Rockets 大 115.5", "Suns 大 105.5", players=over) == [f"{over}（球员模型）"] * 2
+    assert twins("Rockets 大 115.5", "Suns 大 105.5") == ["Rockets 大 115.5", "Suns 大 105.5"]
+    # One over and one under are the margin's, not one opinion on the points.
+    assert twins("Rockets 大 115.5", "Suns 小 105.5") == [None, None]
+    calls = side_calls(own_team_total_home="Rockets 大 115.5", own_team_total_away="Suns 大 105.5")
+    text = combined.sides_markdown(combined.merge_sides(calls, [GAME]), BEIJING)
+    assert "；和 Rockets 大 115.5 是同一个判断，只选一笔" in text
 
 
 def test_the_section_shows_a_window_without_games():

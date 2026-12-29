@@ -2256,11 +2256,13 @@ def _team_totals_section(
             found = _recent_misses(run, now, store)
             why = set()
             for slug, reading in priced.items():
-                own = recentform.corrected(reading.own, found, run.views[slug][1].game)
+                view = run.views[slug][1]
+                own = recentform.corrected(reading.own, found, view.game)
                 if isinstance(own, str):
                     why.add(own)
                 elif reading.readable:
-                    readings[FORM][slug] = teamtotals.read_by(reading, own)
+                    margin = spread_form(args, run, view.game.season, now, store).margin(view)
+                    readings[FORM][slug] = teamtotals.by_new(reading, own.total, margin)
             if why and not readings[FORM]:
                 problems[FORM] = "；".join(sorted(why))
         except BlockedHost:

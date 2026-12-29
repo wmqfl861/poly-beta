@@ -39,8 +39,8 @@ NAMES = {
     "players-total-4pt": "球员模型·总分",
     "own-team-total-away": "自建模型·单队大小分",
     "own-team-total-home": "自建模型·单队大小分",
-    "own-team-total-form-away": "自建模型·单队大小分（加近期状态）",
-    "own-team-total-form-home": "自建模型·单队大小分（加近期状态）",
+    "own-team-total-form-away": "自建模型·单队大小分（新算法）",
+    "own-team-total-form-home": "自建模型·单队大小分（新算法）",
     "players-team-total-3pt-away": "球员模型·单队大小分",
     "players-team-total-3pt-home": "球员模型·单队大小分",
 }

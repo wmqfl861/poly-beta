@@ -13,8 +13,9 @@ of 2017-18 to 2026-12-06 came no closer to the results (``docs/preregistration/t
 * :data:`OWN`, 自建模型: the fair distribution every line of a game is priced from
   (:mod:`nbapoly.ownmodel`), Polymarket's main lines moved a tenth of the way to the model's
   margin and three tenths of the way to its total.
-* :data:`FORM`, 新算法: the same with the model's total first corrected for what it has been
-  missing lately (:mod:`nbapoly.recentform`); half of the correction goes to each side.
+* :data:`FORM`, 新算法: the same from the new algorithms' numbers (:func:`by_new`): the total
+  corrected for what it has been missing lately (:mod:`nbapoly.recentform`), and the margin
+  rated from cleaned scores (:mod:`nbapoly.spreadform`), of which it takes 15%.
 * :data:`PLAYERS`, 球员模型: the player model's points as they are, with the wider spread of
   the results around them (:func:`nbapoly.playertotals.score_model`). It bets only when they
   are :data:`THRESHOLD` or more from Polymarket's, and only on the model's side of them.
@@ -39,12 +40,12 @@ from __future__ import annotations
 
 import math
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, tzinfo
 from typing import Any
 
 from . import ownmodel
-from .ownmodel import CENTRAL, MIN_EDGE, SEASON_END, W_MARGIN, W_TOTAL, Own, OwnGame
+from .ownmodel import CENTRAL, MIN_EDGE, SEASON_END, W_MARGIN, W_TOTAL, OwnGame
 from .orderbook import EPS
 from .playertotals import score_model
 from .polymarket import Market
@@ -54,6 +55,8 @@ from .recordtest import LAST_DAY
 from .scan import CENTRAL_MAX_SPREAD, GameScan
 from .scoredist import ScoreModel, ScoreSample, simulate
 from .snapshot import Snapshot
+from .spreadform import SHARE as W_NEW_MARGIN
+from .spreadform import with_margin
 
 KIND = "team_total"
 SIDES = ("away", "home")
@@ -74,7 +77,7 @@ class Model:
 
 
 OWN = Model("own-team-total", "自建模型", "自建模型·单队大小分")
-FORM = Model("own-team-total-form", "新算法", "自建模型·单队大小分（加近期状态）")
+FORM = Model("own-team-total-form", "新算法", "自建模型·单队大小分（新算法）")
 PLAYERS = Model("players-team-total-3pt", "球员模型", "球员模型·单队大小分")
 #: In the order they are shown. A change to anything a model's points are made of gets its
 #: rule a new name.
@@ -106,10 +109,16 @@ def points(total: float, margin: float, side: str) -> float:
     return (total + margin if side == "home" else total - margin) / 2.0
 
 
-def read_by(priced: OwnGame, own: Own) -> OwnGame:
-    """The game as another model has it. Polymarket's main lines stay where they were read."""
-    assert priced.polymarket_margin is not None and priced.polymarket_total is not None
-    return OwnGame(own, priced.polymarket_margin - own.margin, priced.polymarket_total - own.total)
+def by_new(priced: OwnGame, total: float, margin: float) -> OwnGame:
+    """The game by the new algorithms: ``total`` corrected for the recent misses
+    (:func:`nbapoly.recentform.corrected`) and the ``margin`` of
+    :class:`nbapoly.spreadform.Margins`, each moved toward Polymarket as in its own rule.
+    Polymarket's main lines stay where they were read."""
+    assert priced.polymarket_total is not None
+    corrected = replace(priced.own, total=total)
+    return with_margin(
+        OwnGame(corrected, priced.margin_gap, priced.polymarket_total - total), margin
+    )
 
 
 def distribution(model: Model, reading: OwnGame) -> ScoreModel:
@@ -295,8 +304,9 @@ def _state(slug: str, new: Collection[str], done: Collection[str], listed: Colle
 
 RULE_TEXT = (
     "规则：每队得分 =（全场总分 ± 主队净胜分）÷ 2，所以同一个模型的让分、全场大小分和单队大小分说的是同一件事。"
-    f"自建模型和新算法的公平值是 Polymarket 往模型挪总分差距的 {W_TOTAL:.0%}、净胜分差距的 {W_MARGIN:.0%}；"
-    "新算法的总分先按近期状态修正，两队各分一半。球员模型不收缩，一队的得分和 Polymarket 差 "
+    f"自建模型的公平值是 Polymarket 往模型挪总分差距的 {W_TOTAL:.0%}、净胜分差距的 {W_MARGIN:.0%}；"
+    f"新算法用总分新算法的总分和让分新算法的净胜分，分别挪 {W_TOTAL:.0%} 和 {W_NEW_MARGIN:.0%}。"
+    "球员模型不收缩，一队的得分和 Polymarket 差 "
     f"{THRESHOLD:.0f} 分以上才跟，高就买大、低就买小。"
     "每个模型每队只记一次：开赛前 36 到 1 小时之间，第一次读得出让分和总分主盘、这队又有价格在 0.30 到 0.70、"
     "买卖价差 4 美分以内的单队盘口的那次扫描。在这队价格 0.30 到 0.70 的线里挑扣掉卖价和手续费后优势最大的一条，"
