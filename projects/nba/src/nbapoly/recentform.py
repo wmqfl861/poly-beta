@@ -58,6 +58,7 @@ _DAY_SHIFT = timedelta(hours=8)
 
 HEADING = "### 总分新算法：加上近期状态（只记录，不建议下注）"
 REVIEW_HEADING = "## 总分新算法（加近期状态）模拟盘的成绩（只记录，不建议下注）"
+COMPARISON_HEADING = "## 总分新算法和原来的比（不属于登记的检验）"
 
 
 @dataclass(frozen=True)
@@ -185,17 +186,21 @@ def markdown(
     return "\n".join(out)
 
 
-def results_markdown(store: Any, tz: tzinfo) -> str | None:
-    """The review's section on the rule: each bet with its closing price and result."""
+def results_markdown(
+    store: Any, tz: tzinfo, *, rule: str = RULE, kind: str = "total", heading: str = REVIEW_HEADING
+) -> str | None:
+    """The review's section on the rule: each bet with its closing price and result.
+
+    ``rule``, ``kind`` and ``heading`` name another rule's (:mod:`nbapoly.spreadform`)."""
     from .ownmodel import logged_bets
     from .report import _bet_rows, _bets_summary, _table
     from .review import _Closing, _finals, _settle
 
-    calls = store.totals_b_calls(RULE)
+    calls = store.totals_b_calls(rule)
     if not calls:
         return None
-    out = [REVIEW_HEADING, ""]
-    logged = logged_bets(calls, "total")
+    out = [heading, ""]
+    logged = logged_bets(calls, kind)
     if not logged:
         return "\n".join([*out, f"记录了 {len(calls)} 场，还没有模拟下注。"])
     settled = _settle(store, logged, _finals(store), _Closing(store))
@@ -208,21 +213,37 @@ def results_markdown(store: Any, tz: tzinfo) -> str | None:
     return "\n".join([*out, "", summary + _bets_summary(settled)])
 
 
-def comparison_markdown(store: Any, *, simulations: int = 100_000) -> str | None:
+def comparison_markdown(
+    store: Any,
+    *,
+    simulations: int = 100_000,
+    rule: str = RULE,
+    kind: str = "total",
+    heading: str = COMPARISON_HEADING,
+    name: str = "加近期状态",
+    until: date | None = None,
+) -> str | None:
     """Old total against new on the games both rules recorded in the same scan, so against
     the same line: which one the closing line and the result went toward. Not part of the
-    registered check."""
-    from .ownmodel import check_rows, misses as misses_of, movement_slope, results_slope
+    registered check.
 
-    new = {row.game: row for row in check_rows(store, "total", rule=RULE, simulations=simulations)}
+    ``rule``, ``kind``, ``heading`` and ``name`` are another new rule's, compared with the own
+    model's of the kind (:mod:`nbapoly.spreadform`); ``until`` is the last US game day taken."""
+    from .ownmodel import _KIND_ZH, check_rows, misses as misses_of, movement_slope, results_slope
+
+    new = {row.game: row for row in check_rows(store, kind, rule=rule, simulations=simulations)}
     if not new:
         return None
-    old = {row.game: row for row in check_rows(store, "total", simulations=simulations)}
-    both = sorted(g for g in set(old) & set(new) if old[g].taken_at == new[g].taken_at)
+    old = {row.game: row for row in check_rows(store, kind, simulations=simulations)}
+    both = sorted(
+        g
+        for g in set(old) & set(new)
+        if old[g].taken_at == new[g].taken_at and (until is None or new[g].day <= until)
+    )
     out = [
-        "## 总分新算法和原来的比（不属于登记的检验）",
+        heading,
         "",
-        f"两条规则在同一次扫描里都记了的 {len(both)} 场。斜率是 Polymarket 的总分到收盘、到赛果往模型那边走了差距的多少。",
+        f"两条规则在同一次扫描里都记了的 {len(both)} 场。斜率是 Polymarket 的{_KIND_ZH[kind]}到收盘、到赛果往模型那边走了差距的多少。",
         "",
         "| 算法 | 到收盘的斜率 | 到赛果的斜率 | 模型离赛果（分） |",
         "|---|---|---|---|",
@@ -231,9 +252,9 @@ def comparison_markdown(store: Any, *, simulations: int = 100_000) -> str | None
     def cell(slope: Any) -> str:
         return "—" if slope is None else f"{slope.slope:+.3f} ± {slope.error:.3f}（{slope.games} 场）"
 
-    for name, rows in (("原来的", old), ("加近期状态", new)):
+    for called, rows in (("原来的", old), (name, new)):
         used = [rows[game] for game in both]
-        missed = misses_of(used, "total")
+        missed = misses_of(used, kind)
         off = "—" if missed is None else f"{missed[3]:.2f}"
-        out.append(f"| {name} | {cell(movement_slope(used))} | {cell(results_slope(used))} | {off} |")
+        out.append(f"| {called} | {cell(movement_slope(used))} | {cell(results_slope(used))} | {off} |")
     return "\n".join(out)

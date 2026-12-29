@@ -33,6 +33,7 @@ from .playertotals import RULE as PLAYERS_TOTAL_RULE
 from .recentform import RULE as FORM_TOTAL_RULE
 from .report import STAND_IN_MARK, _slug_matchup, _table
 from .review import SettledBet, _Closing, _finals, _settle
+from .spreadform import RULE as FORM_SPREAD_RULE
 from .store import LoggedBet
 from .withplayers import SPREADS_RULE as SPREADS_PLAYERS_RULE
 from .withplayers import TOTALS_RULE as TOTALS_PLAYERS_RULE
@@ -47,6 +48,7 @@ RULES: dict[str, tuple[str, str, str]] = {
     OWN_SPREAD_RULE: ("自建模型·让分", "在记", "spread"),
     OWN_TOTAL_RULE: ("自建模型·总分", "在记", "total"),
     FORM_TOTAL_RULE: ("自建模型·总分（加近期状态）", "在记", "total"),
+    FORM_SPREAD_RULE: ("自建模型·让分（新算法）", "在记", "spread"),
     NEWS_SPREAD_RULE: ("自建模型·让分（加新闻）", "在记", "spread"),
     PLAYERS_RULE: ("球员模型·让分", "在记", "spread"),
     PLAYERS_TOTAL_RULE: ("球员模型·总分", "在记", "total"),

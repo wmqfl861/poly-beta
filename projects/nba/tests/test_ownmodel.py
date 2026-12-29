@@ -279,7 +279,10 @@ def test_scan_own_prices_without_draftkings_and_the_review_settles_the_rule(tmp_
     argv = ["scan", "--db", str(db), "--own", "--tz", "Asia/Shanghai"]
     status, text = run_with(argv, source, espn)
     assert status == 0
-    assert "模拟盘这次记了：第一版已停；自建模型 1 笔。全部只记录，不是下注建议。" in text
+    assert (
+        "模拟盘这次记了：第一版已停；自建模型 1 笔；让分新算法 0 笔。全部只记录，不是下注建议。"
+        in text
+    )
     assert "这份报告里的价格都按自建模型算，不用 DraftKings" in text
     basis = text.split("## 各场比赛的基准", 1)[1].split("\n## ", 1)[0]
     assert "DraftKings：" not in basis and "博彩公司盘口" not in basis

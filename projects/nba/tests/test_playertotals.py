@@ -244,7 +244,7 @@ def test_a_scan_records_it_beside_the_other_rules_and_the_review_settles_it(tmp_
     status, text = run_with(argv, source, espn)
     assert status == 0
     # No spread is 3 points away: the one bet of the player model is on the total.
-    assert "自建模型 1 笔；球员模型 1 笔。全部只记录，不是下注建议。" in text
+    assert "自建模型 1 笔；让分新算法 0 笔；球员模型 1 笔。全部只记录，不是下注建议。" in text
     section = text.split(liveplayers.HEADING, 1)[1].split("\n## ", 1)[0]
     spreads, totals = section.split(playertotals.HEADING)
     assert liveplayers.SPREADS_HEADING in spreads

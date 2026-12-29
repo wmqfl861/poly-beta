@@ -794,6 +794,7 @@ def _scan(
         own_section = None
         if args.own:
             own_section = _own_section(result, snap, store, args.bankroll)
+            spread_form_section = _spread_form_section(args, own_run, result, snap, store)
             text, count = _form_section(own_run, snap, store, args.bankroll)
             own_section = (f"{own_section[0]}\n\n{text}", own_section[1] + count)
         news_margin_section = None
@@ -895,6 +896,9 @@ def _scan(
         from .report import add_paper_section
 
         text = add_paper_section(text, own_section[0], NAME, own_section[1])
+        from .spreadform import NAME as FORM_NAME
+
+        text = add_paper_section(text, spread_form_section[0], FORM_NAME, spread_form_section[1])
     if news_margin_section is not None:
         from .newsmargin import NAME as NEWS_NAME
         from .report import add_paper_section
@@ -1096,6 +1100,8 @@ class _PlayerRun:
     report_used: Any = None
     #: The rosters read at the scan, as read (team -> athlete id -> name), for the archive.
     read_rosters: Mapping[str, Mapping[str, str]] = field(default_factory=dict)
+    #: The new algorithm for spreads by season, once worked out (``spreadform.Margins``).
+    margins: dict[int, Any] = field(default_factory=dict)
 
 
 def _news_rows(run: _PlayerRun) -> list[tuple[str, Any, float | None]]:
@@ -1904,8 +1910,11 @@ def _own(args: argparse.Namespace, out: TextIO, now: datetime) -> int:
         # recording time between the player model's changes (own-model.md, change log of
         # 2026-12-14).
         text += "\n\n" + ownmodel.split_markdown(inputs, first, last)
-        from . import newsmargin, recentform
+        from . import newsmargin, recentform, spreadform
 
+        spreads = spreadform.check_markdown(store, now)
+        if spreads is not None:
+            text += "\n\n" + spreads
         with_news = newsmargin.check_markdown(store, now)
         if with_news is not None:
             text += "\n\n" + with_news
@@ -2142,6 +2151,57 @@ def _own_section(result: Scan, snap: Any, store: Store | None, bankroll: float) 
     recorded = {slug: row for rows in earlier.values() for slug, row in rows.items()}
     section = ownmodel.markdown(calls, recorded, waiting=waiting)
     return section, sum(1 for call in calls if call.bet is not None)
+
+
+def _spread_form_section(
+    args: argparse.Namespace, run: _PlayerRun | None, result: Scan, snap: Any, store: Store | None
+) -> tuple[str, int]:
+    """The new algorithm for spreads (``spreadform``), beside the registered rule, which it
+    leaves as it is: a report section, and how many new bets."""
+    from . import ownmodel, spreadform
+
+    earlier = store.totals_b_calls(spreadform.RULE) if store is not None else {}
+    if run is None or run.problem:
+        why = run.problem if run is not None else "球员模型没有跑"
+        return spreadform.markdown([], len(earlier), problem=why), 0
+    try:
+        margins = {
+            slug: spread_form(args, run, view.game.season, snap.taken_at, store).margin(view)
+            for slug, (_game, view) in run.views.items()
+            if slug not in earlier and ownmodel.in_window(view.game.start, snap.taken_at)
+        }
+        calls, waiting = spreadform.make_calls(
+            result, snap, margins, earlier, bankroll=args.bankroll
+        )
+    except BlockedHost:
+        raise
+    except Exception as exc:  # noqa: BLE001 - the rest of the scan must still come out
+        problem = f"{type(exc).__name__}: {exc}"
+        return spreadform.markdown([], len(earlier), problem=problem), 0
+    if store is not None:
+        for call in calls:
+            store.record_totals_b_call(call.call, spreadform.RULE)
+    text = spreadform.markdown(calls, len(earlier), waiting=waiting)
+    return text, sum(1 for c in calls if c.call.bet is not None)
+
+
+def spread_form(
+    args: argparse.Namespace, run: _PlayerRun, season: int, now: datetime, store: Store | None
+) -> Any:
+    """The new algorithm for spreads at a scan (``spreadform.Margins``), fitted once a scan.
+
+    What the ratings expected of finished games is kept in the scan database, so that a scan
+    works out only those that finished since the last."""
+    from . import spreadform
+
+    if season not in run.margins:
+        kept = store.own_expected(spreadform.VERSION) if store is not None else {}
+        known = set(kept)
+        run.margins[season] = spreadform.fitted(run.context, args.history, now, season, kept)
+        if store is not None:
+            fresh = {game: value for game, value in kept.items() if game not in known}
+            store.record_own_expected(fresh, spreadform.VERSION)
+    return run.margins[season]
 
 
 def _form_section(
@@ -2399,6 +2459,9 @@ def _review(args: argparse.Namespace, out: TextIO) -> int:
         from . import recentform
 
         form_text = recentform.results_markdown(store, ZoneInfo(args.tz))
+        from . import spreadform
+
+        spread_form_text = spreadform.results_markdown(store, ZoneInfo(args.tz))
         from . import newsmargin
 
         news_text = newsmargin.results_markdown(store, ZoneInfo(args.tz))
@@ -2421,6 +2484,8 @@ def _review(args: argparse.Namespace, out: TextIO) -> int:
         print("\n" + own_text, file=out)
     if form_text is not None:
         print("\n" + form_text, file=out)
+    if spread_form_text is not None:
+        print("\n" + spread_form_text, file=out)
     if news_text is not None:
         print("\n" + news_text, file=out)
     return 0

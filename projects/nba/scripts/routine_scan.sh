@@ -161,6 +161,9 @@ fi
 # model of our own (--own, docs/preregistration/own-model.md): every outcome is priced
 # from the player model's margin and points, moved toward Polymarket's main lines, and
 # its own paper rule records each game once; the first version records nothing with it.
+# Beside it two paper rules with new algorithms record: on totals since 2026-12-23
+# (docs/preregistration/own-total-form.md), on spreads since 2026-12-29
+# (docs/preregistration/own-spread-form.md).
 report="$reports/$stamp-scan.md"
 if ! python -m nbapoly scan --bankroll 1000 --hours 48 --db data/nbapoly.sqlite --own \
     --players --morale --tz Asia/Shanghai \

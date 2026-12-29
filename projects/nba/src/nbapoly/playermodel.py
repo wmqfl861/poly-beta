@@ -251,9 +251,19 @@ def _decay(ages_days: np.ndarray, half_life: float) -> np.ndarray:
 
 
 def fit_ratings(
-    history: History, as_of: datetime, settings: RatingSettings = RatingSettings()
+    history: History,
+    as_of: datetime,
+    settings: RatingSettings = RatingSettings(),
+    *,
+    margins: np.ndarray | None = None,
+    controls: np.ndarray | None = None,
 ) -> Ratings:
-    """Ratings from every game that started :data:`RESULT_DELAY` or more before ``as_of``."""
+    """Ratings from every game that started :data:`RESULT_DELAY` or more before ``as_of``.
+
+    For a rating of another kind (:mod:`nbapoly.spreadform`): ``margins`` are scores to rate
+    by in place of the stints' own, and ``controls`` (a row a stint) are fitted beside the
+    home edge, without a penalty, so that what they explain is not put on the players.
+    """
     s = settings
     known_until = (as_of - RESULT_DELAY).timestamp()
     window_start = known_until - s.window_days * 86400.0
@@ -291,7 +301,7 @@ def fit_ratings(
     sg, stint_poss = sg[ok], stint_poss[ok]
     home5 = history.stint_home[take][ok]
     away5 = history.stint_away[take][ok]
-    margin = history.stint_margin[take][ok]
+    margin = (history.stint_margin if margins is None else margins)[take][ok]
     w = stint_poss * game_weight[sg]
     y = 100.0 * margin / stint_poss
     h = np.array([0.0 if history.games[g].neutral else 1.0 for g in sg])
@@ -337,8 +347,20 @@ def fit_ratings(
     a[1 : 1 + k, 1 : 1 + k] += np.eye(k) * s.box_ridge * float(w.sum()) / max(len(w), 1)
     rhs[1 : 1 + k] = zs.T @ xwy
     rhs[1 + k :] = xwy
+    if controls is not None:
+        beside = controls[take][ok]
+        weighted = beside * w[:, None]
+        on_players = np.column_stack(
+            [
+                np.bincount(idx.ravel(), weights=(sign * column[:, None]).ravel(), minlength=p)
+                for column in weighted.T
+            ]
+        )
+        across = np.vstack([h @ weighted, zs.T @ on_players, on_players])
+        a = np.block([[a, across], [across.T, beside.T @ weighted]])
+        rhs = np.concatenate([rhs, weighted.T @ y])
     theta = np.linalg.solve(a, rhs)
-    edge, b, u = theta[0], theta[1 : 1 + k], theta[1 + k :]
+    edge, b, u = theta[0], theta[1 : 1 + k], theta[1 + k : size]
     box_part = zs @ b
     total = box_part + u
 
