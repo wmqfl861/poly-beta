@@ -43,7 +43,7 @@
   "src/nbapoly/polymarket_client.py": "0fe41abd3683e849d7c77fec7c666035af384f0e30eb3759ad39740f42d99153",
   "src/nbapoly/pricing.py": "0e4effd1447643eb82e0f2c2b0ee24a4d4784b2a9f5dfbd35b381e617892ea3e",
   "src/nbapoly/ratings.py": "2271691ba96da0d13ca583163538689c9e8f96b140101362ada3577f7862d940",
-  "src/nbapoly/recentform.py": "ed4ac4dd1914d077eab15bbdba2528a2b81c430f46c6ad84386a9b6fbe361d28",
+  "src/nbapoly/recentform.py": "762f027d781a6f3ea3e30815cb98c87bb67a195f78e3f1d7651a26398c6032e2",
   "src/nbapoly/recommend.py": "cf4bd0d84e014eb95b56146bb6eb7790d4ef15792ecd286d289d2b8f2cc48c1b",
   "src/nbapoly/recordtest.py": "b8e25f91954963c8e53114c885822936682e9693bac2073ee26c7ff94f5b6266",
   "src/nbapoly/replay.py": "d9e869ad96f74078e5b13fe0bd0ad646134365204856c481c41f0a569da1287f",

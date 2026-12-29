@@ -170,6 +170,8 @@ def test_the_new_rule_records_beside_the_old_one(tmp_path, monkeypatch):
     assert moved < -1.5 and new["model"] == pytest.approx(235.6 + moved)
     assert new["polymarket"] == pytest.approx(old["polymarket"], abs=0.1)
     assert f"| {new['polymarket'] + 0.3 * (new['model'] - new['polymarket']):.1f} |" in section
+    bought = f"| {new['label']} | {new['best_ask']:.2f} | {new['fair']:.3f} | {new['stake']:.2f} |"
+    assert new["token_id"] and bought in section
 
     _, later = run_with(argv, source, espn, now=NOW + timedelta(hours=3))
     assert "之前已记录 1 场" in later.split(form.HEADING, 1)[1]
